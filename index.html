@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sampling Desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&family=Carlito:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a working desk tool — plain, quick, phone-first, nothing decorative
+   IDEA: the yellow-headed Excel program card the factory already knows, now alive
+   PICTURE: the program card itself, plus a stage pipeline on the home screen
+   COLOUR and TYPE: white sheet, black ink, Excel-header yellow; Archivo + Inter, card in Carlito (Calibri metrics)
+   LAYOUT: one column, sticky yellow bar on top, bottom tab bar on phones */
+:root{color-scheme:light dark;
+ --bg:light-dark(#f4f4f1,#121211);--panel:light-dark(#ffffff,#1c1c1a);--ink:light-dark(#151515,#f1f0ea);
+ --mut:light-dark(#62625c,#a7a69d);--line:light-dark(#dcdcd5,#33332f);--yel:#ffe500;--yelink:#151515;
+ --pri:light-dark(#151515,#ffe500);--prink:light-dark(#ffffff,#151515);--red:light-dark(#c62828,#ff7b72);--redbg:light-dark(#fdecea,#3a1d1b);
+ --s-draft:#8a8a83;--s-dev:#d98a00;--s-done:#2f6fd6;--s-mill:#0f8a8a;--s-back:#2e8b3a;--s-drop:#b23b3b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(26px,5vw,34px);font-weight:800}h2{font-size:20px;font-weight:700}h3{font-size:17px;font-weight:700}
+a{color:inherit}
+.top{position:sticky;top:0;z-index:20;background:var(--yel);color:var(--yelink);display:flex;align-items:center;gap:14px;padding:10px max(4vw,14px);border-bottom:2px solid #151515}
+.brand{font:800 18px Archivo,sans-serif;display:flex;align-items:center;gap:8px;text-decoration:none}
+.brand i{width:22px;height:22px;border:2px solid #151515;display:grid;grid-template:1fr 1fr/1fr 1fr;font-style:normal}
+.brand i::before{content:"";grid-column:1/3;background:#151515}
+.nav{display:flex;gap:4px;margin-left:auto}
+.nav a{padding:8px 12px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px}
+.nav a.on{background:#151515;color:var(--yel)}
+.who{font-size:13px;opacity:.8;display:flex;gap:8px;align-items:center}
+.who button{background:none;border:1px solid #151515;border-radius:6px;padding:4px 8px;font:inherit;color:inherit;cursor:pointer}
+.demo{background:#151515;color:var(--yel);text-align:center;font-size:13px;padding:6px 12px}
+main{max-width:1000px;margin:0 auto;padding:20px max(4vw,14px)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.sp{flex:1}
+.mut{color:var(--mut)}.sm{font-size:13px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:16px}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 15px Inter,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+.btn.pri{background:var(--pri);color:var(--prink);border-color:var(--pri)}
+.btn.ghost{background:transparent}.btn.danger{color:var(--red)}
+.btn:disabled{opacity:.5}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #2f6fd6;outline-offset:2px}
+label{display:block;font-size:13px;font-weight:600;color:var(--mut);margin-bottom:4px}
+input,select,textarea{width:100%;min-height:44px;font:16px Inter,sans-serif;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--ink)}
+textarea{min-height:70px;resize:vertical}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;white-space:nowrap;color:#fff}
+/* pipeline */
+.pipe{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:18px;border:2px solid var(--ink);border-radius:12px;overflow:hidden;background:var(--panel)}
+.pipe a{padding:14px 12px 12px;text-decoration:none;border-right:1px solid var(--line);position:relative}
+.pipe a:last-child{border-right:0}
+.pipe a::before{content:"";position:absolute;left:0;right:0;top:0;height:6px;background:var(--c)}
+.pipe b{display:block;font:800 clamp(28px,6vw,44px)/1 Archivo,sans-serif;margin-top:4px}
+.pipe span{font-size:13px;color:var(--mut);font-weight:600}
+.pipe a:hover{background:light-dark(#fafaf5,#232320)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:16px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.kpi b{font:700 26px Archivo,sans-serif;display:block}
+.kpi span{font-size:13px;color:var(--mut)}
+.alert{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line);text-decoration:none}
+.alert:first-of-type{border-top:0}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+/* list */
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px}
+.chip{flex:none;min-height:38px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 14px Inter,sans-serif;cursor:pointer}
+.chip.on{background:var(--pri);color:var(--prink);border-color:var(--pri)}
+.item{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;border-top:1px solid var(--line);text-decoration:none}
+.item:first-child{border-top:0}
+.item:hover{background:light-dark(#fafaf5,#232320)}
+.no{font:800 22px Archivo,sans-serif}
+.item .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-top:12px;overflow:hidden}
+.empty{padding:28px;text-align:center;color:var(--mut)}
+/* the program card (always printed look) */
+.cardwrap{margin-top:16px;background:#fff;border-radius:12px;border:1px solid var(--line);padding:clamp(6px,2vw,14px)}
+#shot{position:fixed;left:-10000px;top:0;width:612px;background:#fff}#shot .xcard{width:600px;max-width:none;font-size:17px}
+.xcard{width:100%;max-width:600px;background:#fff;color:#000;font:17px/1.25 Carlito,Calibri,Arial,sans-serif;padding:6px}
+.xcard table{border-collapse:collapse;width:100%;table-layout:fixed}
+.xcard td{border:1.5px solid #000;padding:4px 7px;height:30px;vertical-align:middle;overflow-wrap:anywhere}
+.xcard td.n{text-align:right}
+.xcard .h{background:#ffff00;font-weight:700;text-align:center;font-size:22px;height:40px}
+.xcard .y{background:#ffff00;font-weight:700}
+.xcard .gap td{border:0;height:14px;padding:0}
+.xcard td.nb{border:0}
+.xcard .sec{text-align:left}
+.xcard .dn{background:#ffff00;font-weight:700;font-size:19px}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.thumbs img{width:92px;height:92px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:zoom-in}
+.thumbs .rm{position:relative}
+.thumbs .rm button{position:absolute;top:2px;right:2px;width:26px;height:26px;border-radius:50%;border:0;background:#151515;color:#fff;cursor:pointer}
+.tl{list-style:none;margin:0;padding:0}
+.tl li{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:10px;padding:8px 0;align-items:start}
+.tl li i{width:12px;height:12px;border-radius:50%;margin-top:5px;background:var(--c)}
+.disp{border-top:1px solid var(--line);padding:12px 0}
+.disp:first-child{border-top:0}
+.late{color:var(--red);font-weight:600}
+/* bars editor */
+.bar{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:10px}
+.bar .grid{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.bar h3{display:flex;align-items:center;gap:8px}
+.bar h3 em{font-style:normal;background:var(--yel);color:#151515;padding:2px 8px;border-radius:6px}
+table.t{width:100%;border-collapse:collapse;font-size:15px}
+table.t th{text-align:left;font-size:13px;color:var(--mut);font-weight:600;padding:8px;border-bottom:1px solid var(--line)}
+table.t td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+table.t td.n,table.t th.n{text-align:right}
+.scroll{overflow-x:auto}
+/* modal + toast */
+#modal{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
+#modal[hidden]{display:none}
+.sheet{background:var(--panel);width:min(560px,100%);max-height:92vh;display:flex;flex-direction:column;border-radius:16px 16px 0 0}
+@media(min-width:640px){#modal{align-items:center}.sheet{border-radius:16px}}
+.sh-h{display:flex;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line)}
+.sh-h h3{flex:1}
+.x{width:44px;height:44px;border:0;background:none;font-size:26px;cursor:pointer;color:var(--ink)}
+.sh-b{padding:16px;overflow-y:auto;display:grid;gap:12px}
+.sh-f{display:flex;gap:8px;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--line)}
+#toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#151515;color:#fff;padding:10px 16px;border-radius:10px;z-index:60;font-size:15px;max-width:90vw}
+#toast.err{background:var(--red)}
+#toast[hidden]{display:none}
+.login{max-width:380px;margin:10vh auto;display:grid;gap:12px}
+@media(max-width:700px){
+ .nav{position:fixed;left:0;right:0;bottom:0;margin:0;background:var(--yel);border-top:2px solid #151515;padding:8px 6px calc(8px + env(safe-area-inset-bottom));justify-content:space-around;z-index:30}
+ .nav a{font-size:14px;padding:10px 8px}
+ .who span{display:none}
+ .pipe{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pipe a{border-bottom:1px solid var(--line)}
+ .pipe a:nth-child(2n){border-right:0}
+ .pipe a:last-child{grid-column:1/-1}
+ table.t{font-size:13px}
+ .xcard{font-size:13.5px;padding:0}.xcard td:first-child{overflow-wrap:normal;word-break:keep-all}.xcard td{padding:3px 5px;height:26px}.xcard .h{font-size:17px}.xcard .dn{font-size:16px}
+}
+@media(prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(24px);opacity:0}}}
+</style>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#home"><i></i>Sampling Desk</a>
+  <nav class="nav" id="nav" hidden>
+    <a href="#home" data-n="home">Home</a>
+    <a href="#programs" data-n="programs">Programs</a>
+    <a href="#new" data-n="new" id="navNew">+ New</a>
+    <a href="#mill" data-n="mill">Mill</a>
+    <a href="#users" data-n="users" id="navUsers" hidden>Users</a>
+  </nav>
+  <div class="who" id="who"></div>
+</header>
+<div class="demo" id="demo" hidden>Demo mode — sample data, saved only in this browser. Add your Supabase keys in config.js to go live.</div>
+<main id="app"><p class="mut">Loading…</p></main>
+<div id="modal" hidden></div>
+<div id="toast" hidden></div>
+<datalist id="dl-yarn"></datalist><datalist id="dl-thr"></datalist><datalist id="dl-mill"></datalist><datalist id="dl-mach"></datalist>
+
+<script>
+{
+const CFG=Object.assign({COMPANY:'Gopi Knitts',MILLS:[],MILL_RETURN_DAYS:10,DEV_ALERT_DAYS:5},window.APP_CONFIG||{});
+const DEMO=!CFG.SUPABASE_URL||!CFG.SUPABASE_ANON_KEY;
+const T={prog:'sampling_programs',disp:'sampling_dispatches',users:'sampling_users'};
+const S={programs:[],dispatches:[],users:[],role:null,email:null,filter:'all',q:'',millTab:'open'};
+let sb=null;
+
+/* ---------- helpers ---------- */
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const today=()=>iso(new Date());
+const addDays=(s,n)=>{const d=new Date(s+'T00:00:00');d.setDate(d.getDate()+n);return iso(d)};
+const days=(a,b)=>a?Math.round((new Date((b||today())+'T00:00:00')-new Date(String(a).slice(0,10)+'T00:00:00'))/864e5):null;
+const fd=s=>s?new Date(String(s).slice(0,10)+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'2-digit'}):'—';
+const uid=()=>crypto.randomUUID?crypto.randomUUID():'id'+Date.now()+Math.random().toString(16).slice(2);
+const num=v=>v===''||v==null?null:Number(v);
+const blank=v=>v==null||v==='';
+const canEdit=()=>S.role==='admin'||S.role==='editor';
+const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+function toast(msg,err){const t=$('#toast');t.textContent=msg;t.className=err?'err':'';t.hidden=false;clearTimeout(t._t);t._t=setTimeout(()=>t.hidden=true,3200)}
+
+const STAGES={
+ draft:{label:'Draft',c:'var(--s-draft)'},
+ in_dev:{label:'In development',c:'var(--s-dev)'},
+ developed:{label:'Developed',c:'var(--s-done)'},
+ at_mill:{label:'At mill',c:'var(--s-mill)'},
+ received:{label:'Back from mill',c:'var(--s-back)'},
+ dropped:{label:'Dropped',c:'var(--s-drop)'}};
+const dispOf=id=>S.dispatches.filter(d=>d.program_id===id).sort((a,b)=>(a.sent_on<b.sent_on?1:-1));
+function stageOf(p){
+ if(p.status!=='developed')return p.status;
+ const ds=dispOf(p.id);
+ if(!ds.length)return 'developed';
+ return ds.some(d=>!d.received_on)?'at_mill':'received';
+}
+const pill=k=>`<span class="pill" style="background:${STAGES[k].c}">${STAGES[k].label}</span>`;
+const prog=id=>S.programs.find(p=>p.id===id);
+const nextNo=()=>Math.max(0,...S.programs.map(p=>+p.program_no||0))+1;
+
+/* ---------- demo data ---------- */
+function seed(){
+ const t=today(),d=n=>addDays(t,-n);
+ const B=(a)=>a.map((x,i)=>({bar:'L'+(i+1),disc:x[0],threading:x[1],yarn:x[2],taar:x[3],beams:x[4]}));
+ const P=(o)=>Object.assign({id:uid(),machine:'',on_mach:'',gsm:null,cpc:null,fabric_mtrs:null,purpose:'',notes:'',ref_images:[],status:'draft',sent_on:null,design_no:null,developed_on:null,final_gsm:null,final_cpc:null,recipe_notes:'',fabric_images:[],dropped_on:null,drop_reason:'',created_by:'demo@gopiknitts.org',created_at:d(30)+'T10:00:00'},o);
+ const programs=[
+  P({program_no:49,name:'Crinkle Sheer - Ivory',machine:'F1 / M-14',on_mach:'130"',cpc:20,fabric_mtrs:100,purpose:'Curtain range',created_at:d(0)+'T09:00:00',
+     bars:B([['1-0/0-1','Full','75/36 fd',612,6],['1-0/2-3','1 in 1 out','50/24 sd',306,6]])}),
+  P({program_no:48,name:'New Design (MD) - Pink2',machine:'F1 / M-08',on_mach:'105"',cpc:24,fabric_mtrs:150,status:'in_dev',sent_on:d(4),created_at:d(5)+'T11:00:00',
+     bars:B([['Photo','1 in 1 out 1 in 1 out 1 in 23 out','150/144+70 lycra',63,5],['Photo','1 in 1 out 1 in 1 out 1 in 23 out','150/144+70 lycra',63,5],['00 - 77 .','1 in 4 out','150/144 fd rotto',118,5],['01 - 10 .','Plane','50/24 sd',588,5]])}),
+  P({program_no:47,name:'Powermesh Lite - Black',machine:'F2 / M-03',on_mach:'84"',cpc:30,fabric_mtrs:80,status:'dropped',sent_on:d(20),dropped_on:d(12),drop_reason:'Too much shrinkage at trial',created_at:d(22)+'T10:00:00',
+     bars:B([['1-0/1-2','Full','40/34 sd',704,8],['0-0/2-2','Full','20 den spandex',704,8]])}),
+  P({program_no:46,name:'Suiting Twill - Grey',machine:'F2 / M-11',on_mach:'110"',cpc:28,fabric_mtrs:120,status:'developed',sent_on:d(14),design_no:'GK-4103',developed_on:d(9),final_gsm:212,purpose:'Men\'s trouser',created_at:d(16)+'T10:00:00',
+     bars:B([['2-3/1-0','Full','75/72 sd',660,6],['1-0/1-2','Full','75/36 fd',660,6]])}),
+  P({program_no:45,name:'Jacquard Floral - White',machine:'F1 / M-02',on_mach:'130"',cpc:22,fabric_mtrs:150,status:'developed',sent_on:d(26),design_no:'GK-4102',developed_on:d(19),final_gsm:148,created_at:d(28)+'T10:00:00',
+     bars:B([['Photo','Full','68/24 bright',720,6],['00 - 11 .','1 in 1 out','150/48 fd',360,6]])}),
+  P({program_no:44,name:'Stretch Net - Nude',machine:'F2 / M-06',on_mach:'96"',cpc:26,fabric_mtrs:100,status:'developed',sent_on:d(38),design_no:'GK-4101',developed_on:d(33),final_gsm:165,purpose:'Lingerie',created_at:d(40)+'T10:00:00',
+     bars:B([['1-0/1-2','Full','40/24 sd',672,6],['1-0/0-1','1 in 1 out','40 den spandex',336,6]])})];
+ const id=n=>programs.find(p=>p.program_no===n).id;
+ const D=o=>Object.assign({id:uid(),purpose:'Dyeing',instructions:'',qty_mtrs:null,expected_on:null,received_on:null,received_qty:null,result:'',remarks:'',created_at:d(0)+'T10:00:00'},o);
+ const dispatches=[
+  D({program_id:id(45),mill:'Mill A (Pandesara)',purpose:'Dyeing + finishing',instructions:'Optical white, soft finish',qty_mtrs:40,sent_on:d(16),expected_on:d(6)}),
+  D({program_id:id(44),mill:'Mill B (Sachin)',purpose:'Dyeing',instructions:'Nude shade card #12',qty_mtrs:30,sent_on:d(30),expected_on:d(18),received_on:d(19),received_qty:28,result:'Approved'})];
+ return {programs,dispatches,users:[{id:uid(),email:'demo@gopiknitts.org',role:'admin'}]};
+}
+const LS='gk-sampling-demo-v1';
+function lsLoad(){try{const j=JSON.parse(localStorage.getItem(LS));if(j&&j.programs)return j}catch(e){}return seed()}
+function lsSave(){try{localStorage.setItem(LS,JSON.stringify({programs:S.programs,dispatches:S.dispatches,users:S.users}))}catch(e){toast('Browser storage full — demo changes may not persist',true)}}
+
+/* ---------- data layer ---------- */
+const list=k=>k==='prog'?S.programs:k==='disp'?S.dispatches:S.users;
+const api={
+ async init(){
+  if(DEMO){Object.assign(S,lsLoad());S.role='admin';S.email='demo@gopiknitts.org';return true}
+  if(!window.supabase)throw new Error('Could not load Supabase library — check your internet connection.');
+  sb=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_ANON_KEY);
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session)return false;
+  S.email=session.user.email;
+  const r=await sb.rpc('sampling_role');S.role=r.data||null;
+  if(S.role)await api.loadAll();
+  return true;
+ },
+ async loadAll(){
+  if(DEMO)return;
+  const [p,d]=await Promise.all([sb.from(T.prog).select('*').order('program_no',{ascending:false}),sb.from(T.disp).select('*').order('sent_on',{ascending:false})]);
+  if(p.error)throw p.error;if(d.error)throw d.error;
+  S.programs=p.data;S.dispatches=d.data;
+  if(S.role==='admin'){const u=await sb.from(T.users).select('*').order('email');S.users=u.data||[]}
+ },
+ async save(k,row){
+  const L=list(k);
+  if(DEMO){
+   if(!row.id){row={...row,id:uid(),created_at:new Date().toISOString()};L.unshift(row)}
+   else{const i=L.findIndex(x=>x.id===row.id);L[i]={...L[i],...row}}
+   lsSave();return L.find(x=>x.id===row.id);
+  }
+  let res;
+  if(row.id){const {id,...rest}=row;res=await sb.from(T[k]).update(rest).eq('id',id).select().single()}
+  else res=await sb.from(T[k]).insert(row).select().single();
+  if(res.error)throw new Error(res.error.code==='23505'?'That number is already used':res.error.message);
+  const i=L.findIndex(x=>x.id===res.data.id);if(i>=0)L[i]=res.data;else L.unshift(res.data);
+  return res.data;
+ },
+ async remove(k,id){
+  if(!DEMO){const {error}=await sb.from(T[k]).delete().eq('id',id);if(error)throw error}
+  const L=list(k),i=L.findIndex(x=>x.id===id);if(i>=0)L.splice(i,1);
+  if(k==='prog')S.dispatches=S.dispatches.filter(d=>d.program_id!==id);
+  if(DEMO)lsSave();
+ },
+ async upload(file){
+  const b=await compress(file);
+  if(DEMO)return await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(b)});
+  const path=`${new Date().getFullYear()}/${uid()}.jpg`;
+  const {error}=await sb.storage.from('sampling').upload(path,b,{contentType:'image/jpeg'});
+  if(error)throw error;
+  return sb.storage.from('sampling').getPublicUrl(path).data.publicUrl;
+ }
+};
+function compress(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();
+ im.onload=()=>{const k=Math.min(1,1400/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?res(b):rej(new Error('Could not read image')),'image/jpeg',.8)};
+ im.onerror=()=>rej(new Error('This image type is not supported'));im.src=u})}
+
+/* ---------- suggestions (autocomplete from history) ---------- */
+function fillLists(){
+ const uniq=a=>[...new Set(a.filter(Boolean).map(s=>String(s).trim()))].sort();
+ const bars=S.programs.flatMap(p=>p.bars||[]);
+ const opt=a=>a.map(v=>`<option value="${esc(v)}">`).join('');
+ $('#dl-yarn').innerHTML=opt(uniq(bars.map(b=>b.yarn)));
+ $('#dl-thr').innerHTML=opt(uniq(['Full','Plane','1 in 1 out','1 in 4 out',...bars.map(b=>b.threading)]));
+ $('#dl-mill').innerHTML=opt(uniq([...CFG.MILLS,...S.dispatches.map(d=>d.mill)]));
+ $('#dl-mach').innerHTML=opt(uniq(S.programs.map(p=>p.machine)));
+}
+
+/* ---------- the program card (what production sees) ---------- */
+function cardHTML(p){
+ const bars=(p.bars&&p.bars.length)?p.bars:[{bar:'L1'}];const n=bars.length;
+ const kv=(k,v,y)=>`<tr><td>${k}</td><td colspan="2" class="${y?'y':''}">${esc(v)}</td><td class="nb" colspan="2"></td></tr>`;
+ const gap='<tr class="gap"><td colspan="5"></td></tr>';
+ const sec=(title,f)=>bars.map((b,i)=>`<tr>${i?'':`<td rowspan="${n}" class="sec">${title}</td>`}<td>${esc(b.bar)}</td><td colspan="3">${esc(f(b))}</td></tr>`).join('');
+ return `<div class="xcard"><table>
+ <colgroup><col style="width:21%"><col style="width:11%"><col style="width:36%"><col style="width:16%"><col style="width:16%"></colgroup>
+ <tr><td colspan="5" class="h">${esc(p.program_no)}. ${esc(String(p.name||'').toUpperCase())}</td></tr>
+ ${p.design_no?`<tr><td>Design No</td><td colspan="2" class="dn">${esc(p.design_no)}</td><td colspan="2" class="nb" style="text-align:right;font-size:14px">Developed ${esc(fd(p.developed_on))}</td></tr>`:''}
+ ${gap}
+ ${kv('On Mach',p.on_mach)}
+ ${kv('GSM',p.final_gsm??p.gsm)}
+ ${kv('CPC',blank(p.final_cpc??p.cpc)?'':Number(p.final_cpc??p.cpc).toFixed(2))}
+ ${kv('Fabric',blank(p.fabric_mtrs)?'':p.fabric_mtrs+' mtrs',true)}
+ ${p.machine?kv('Machine',p.machine):''}
+ ${gap}${sec('Disc',b=>b.disc)}
+ ${gap}${sec('Threading',b=>b.threading)}
+ ${gap}
+ <tr><td class="nb"></td><td class="y">BAR</td><td class="y">YARN</td><td class="y">TAAR</td><td class="y">BEAM</td></tr>
+ ${bars.map((b,i)=>`<tr>${i?'':`<td rowspan="${n}" class="sec">Yarn + Taar</td>`}<td>${esc(b.bar)}</td><td>${esc(b.yarn)}</td><td class="n">${esc(b.taar)}</td><td class="n">${esc(b.beams)}</td></tr>`).join('')}
+ ${p.notes?`${gap}<tr><td>Notes</td><td colspan="4">${esc(p.notes)}</td></tr>`:''}
+ ${p.purpose?`<tr class="gap"><td colspan="5"></td></tr><tr><td class="nb" colspan="5" style="font-size:14px">For: ${esc(p.purpose)}</td></tr>`:''}
+ </table></div>`;
+}
+function cardText(p){
+ const b=p.bars||[];
+ return [`*${p.program_no}. ${String(p.name).toUpperCase()}*`+(p.design_no?`  —  Design No ${p.design_no}`:''),
+  `On Mach: ${p.on_mach||'-'} | CPC: ${p.cpc??'-'} | GSM: ${p.gsm??'-'} | Fabric: ${p.fabric_mtrs??'-'} mtrs`+(p.machine?` | Machine: ${p.machine}`:''),'',
+  '*Disc*',...b.map(x=>`${x.bar}: ${x.disc||'-'}`),'','*Threading*',...b.map(x=>`${x.bar}: ${x.threading||'-'}`),'',
+  '*Yarn + Taar + Beam*',...b.map(x=>`${x.bar}: ${x.yarn||'-'} | Taar ${x.taar??'-'} | Beam ${x.beams??'-'}`),
+  ...(p.notes?['',`Notes: ${p.notes}`]:[])].join('\n');
+}
+async function shareCard(p){
+ try{
+  if(!window.html2canvas)throw new Error('Image tool did not load — check internet');
+  await document.fonts.ready;
+  const box=document.createElement('div');box.id='shot';box.innerHTML=cardHTML(p);document.body.append(box);
+  let canvas;try{canvas=await html2canvas(box.firstElementChild,{scale:2,backgroundColor:'#ffffff'})}finally{box.remove()}
+  const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));
+  const files=[new File([blob],`Program-${p.program_no}.png`,{type:'image/png'})];
+  if(!DEMO)for(const [i,u] of (p.ref_images||[]).entries()){try{const b=await (await fetch(u)).blob();files.push(new File([b],`Program-${p.program_no}-photo-${i+1}.jpg`,{type:b.type||'image/jpeg'}))}catch(e){}}
+  if(!DEMO&&navigator.canShare&&navigator.canShare({files})){await navigator.share({files,title:`Program ${p.program_no}`});return}
+  const url=URL.createObjectURL(blob);
+  modal('Card image',`<img src="${url}" alt="Program card" style="width:100%;border:1px solid var(--line);border-radius:8px"><p class="mut sm">${DEMO?'Preview only. On the live site this opens your phone\'s share sheet so you can send it straight to the WhatsApp group (with the pattern photos attached).':'Long-press the image to save or share it.'}</p>`,{});
+  if(!DEMO){const a=document.createElement('a');a.href=url;a.download=files[0].name;document.body.append(a);a.click();a.remove()}
+ }catch(e){if(e.name!=='AbortError')toast(e.message||'Could not make image',true)}
+}
+
+/* ---------- modal ---------- */
+function closeModal(){const m=$('#modal');m.hidden=true;m.innerHTML=''}
+function modal(title,body,{submit='Save',onSubmit,onOpen}={}){
+ const m=$('#modal');
+ m.innerHTML=`<form class="sheet" id="mform" novalidate><div class="sh-h"><h3>${esc(title)}</h3><button type="button" class="x" data-close aria-label="Close">×</button></div>
+ <div class="sh-b">${body}</div><div class="sh-f"><button type="button" class="btn ghost" data-close>${onSubmit?'Cancel':'Close'}</button>${onSubmit?`<button class="btn pri" type="submit">${esc(submit)}</button>`:''}</div></form>`;
+ m.hidden=false;
+ m.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeModal);
+ m.onclick=e=>{if(e.target===m)closeModal()};
+ const f=$('#mform');
+ f.onsubmit=async e=>{e.preventDefault();if(!onSubmit)return;const btn=f.querySelector('[type=submit]');btn.disabled=true;
+  try{const ok=await onSubmit(Object.fromEntries(new FormData(f)),f);if(ok!==false){closeModal();route()}}catch(err){toast(err.message||String(err),true)}finally{btn.disabled=false}};
+ if(onOpen)onOpen(f);
+ const first=f.querySelector('.sh-b input,.sh-b select,.sh-b textarea');if(first)setTimeout(()=>first.focus(),50);
+}
+const fld=(name,lab,val='',type='text',extra='')=>`<div><label for="f-${name}">${lab}</label><input id="f-${name}" name="${name}" type="${type}" value="${esc(val??'')}" ${extra}></div>`;
+
+/* ---------- views ---------- */
+function vHome(){
+ const ps=S.programs,cnt=k=>ps.filter(p=>stageOf(p)===k).length;
+ const alerts=[];
+ ps.forEach(p=>{const st=stageOf(p);
+  if(st==='in_dev'){const d=days(p.sent_on);if(d>CFG.DEV_ALERT_DAYS)alerts.push({p,c:'var(--s-dev)',t:`In development for ${d} days`,w:d})}
+  if(st==='developed'){const d=days(p.developed_on);if(d>=3)alerts.push({p,c:'var(--s-done)',t:`Developed ${d} days ago — not sent to mill yet`,w:d-10})}
+ });
+ S.dispatches.filter(d=>!d.received_on&&d.expected_on&&days(d.expected_on)>0).forEach(d=>{const p=prog(d.program_id);if(p)alerts.push({p,c:'var(--red)',t:`Overdue at ${d.mill} by ${days(d.expected_on)} day${days(d.expected_on)>1?'s':''}`,w:100+days(d.expected_on)})});
+ alerts.sort((a,b)=>b.w-a.w);
+ const since=addDays(today(),-90);
+ const devT=ps.filter(p=>p.sent_on&&p.developed_on&&p.developed_on>=since).map(p=>days(p.sent_on,p.developed_on));
+ const recv=S.dispatches.filter(d=>d.received_on&&d.received_on>=since);
+ const millT=recv.map(d=>days(d.sent_on,d.received_on));
+ const onTime=recv.filter(d=>!d.expected_on||d.received_on<=d.expected_on).length;
+ const m0=today().slice(0,7);
+ const devMonth=ps.filter(p=>(p.developed_on||'').startsWith(m0)).length;
+ const f=v=>v==null?'—':v.toFixed(1);
+ return `<div class="row"><h1>Samples in motion</h1><span class="sp"></span>${canEdit()?'<a class="btn pri" href="#new">+ New program</a>':''}</div>
+ <div class="pipe">${['draft','in_dev','developed','at_mill','received'].map(k=>`<a href="#programs" data-stage="${k}" style="--c:${STAGES[k].c}"><span>${STAGES[k].label}</span><b>${cnt(k)}</b></a>`).join('')}</div>
+ <div class="kpis">
+  <div class="kpi"><b>${f(avg(devT))}<small class="sm mut"> days</small></b><span>Avg. development time (90 days)</span></div>
+  <div class="kpi"><b>${f(avg(millT))}<small class="sm mut"> days</small></b><span>Avg. mill turnaround (90 days)</span></div>
+  <div class="kpi"><b>${recv.length?Math.round(onTime/recv.length*100)+'%':'—'}</b><span>Mill returns on time</span></div>
+  <div class="kpi"><b>${devMonth}</b><span>Developed this month</span></div>
+ </div>
+ <div class="panel"><h2>Needs attention</h2>
+  ${alerts.length?alerts.map(a=>`<a class="alert" href="#p-${a.p.id}"><i class="dot" style="background:${a.c}"></i><div class="sp"><b>#${esc(a.p.program_no)} ${esc(a.p.name)}</b>${a.p.design_no?` <span class="mut sm">· ${esc(a.p.design_no)}</span>`:''}<div class="sm mut">${esc(a.t)}</div></div><span aria-hidden="true">›</span></a>`).join(''):'<p class="mut">Nothing overdue. Everything is moving.</p>'}
+ </div>
+ <div class="panel"><div class="row"><h2>Latest programs</h2><span class="sp"></span><a href="#programs" class="sm">See all</a></div>
+  <div style="margin:8px -16px -16px">${ps.slice().sort((a,b)=>b.program_no-a.program_no).slice(0,5).map(itemHTML).join('')||'<div class="empty">No programs yet.</div>'}</div></div>`;
+}
+function itemHTML(p){
+ const st=stageOf(p);let sub='';
+ if(st==='draft')sub=`Created ${fd(p.created_at)}`;
+ if(st==='in_dev')sub=`With production ${days(p.sent_on)} days`;
+ if(st==='developed')sub=`Design ${p.design_no} · developed ${fd(p.developed_on)}`;
+ if(st==='at_mill'){const d=dispOf(p.id).find(x=>!x.received_on);sub=`Design ${p.design_no} · at ${d.mill} since ${fd(d.sent_on)}`}
+ if(st==='received'){const d=dispOf(p.id)[0];sub=`Design ${p.design_no} · back ${fd(d.received_on)}`}
+ if(st==='dropped')sub=p.drop_reason||'Dropped';
+ return `<a class="item" href="#p-${p.id}"><span class="no">${esc(p.program_no)}</span><div><div class="t">${esc(p.name)}</div><div class="sm mut">${esc(sub)}</div></div>${pill(st)}</a>`;
+}
+function vList(){
+ return `<div class="row"><h1>Programs</h1><span class="sp"></span><button class="btn" id="csv">Export CSV</button></div>
+ <div style="margin-top:14px"><input id="q" type="search" placeholder="Search program no., name, design no., yarn…" value="${esc(S.q)}" aria-label="Search"></div>
+ <div id="lst">${listBody()}</div>`;
+}
+function listBody(){
+ const q=S.q.trim().toLowerCase();
+ const all=S.programs.slice().sort((a,b)=>b.program_no-a.program_no);
+ const match=p=>!q||[p.program_no,p.name,p.design_no,p.machine,p.purpose,...(p.bars||[]).map(b=>b.yarn)].some(v=>String(v??'').toLowerCase().includes(q));
+ const rows=all.filter(p=>match(p)&&(S.filter==='all'||stageOf(p)===S.filter));
+ const c=k=>all.filter(p=>match(p)&&(k==='all'||stageOf(p)===k)).length;
+ return `<div class="chips" style="margin-top:10px">${['all',...Object.keys(STAGES)].map(k=>`<button class="chip ${S.filter===k?'on':''}" data-f="${k}">${k==='all'?'All':STAGES[k].label} · ${c(k)}</button>`).join('')}</div>
+ <div class="list">${rows.map(itemHTML).join('')||'<div class="empty">No programs match.</div>'}</div>`;
+}
+function vDetail(id){
+ const p=prog(id);if(!p)return '<p>Program not found. <a href="#programs">Back to programs</a></p>';
+ const st=stageOf(p),ds=dispOf(p.id),open=ds.find(d=>!d.received_on),E=canEdit();
+ const acts=[];
+ if(E){
+  if(st==='draft')acts.push('<button class="btn pri" data-a="send">Send to production</button>');
+  if(st==='in_dev')acts.push('<button class="btn pri" data-a="alloc">Allocate design no.</button>');
+  if(st==='developed'||st==='received')acts.push('<button class="btn pri" data-a="mill">Send to mill</button>');
+  if(st==='at_mill')acts.push(`<button class="btn pri" data-a="recv" data-d="${open.id}">Mark received</button>`);
+  if(st==='dropped')acts.push('<button class="btn" data-a="restore">Restore to draft</button>');
+ }
+ acts.push('<button class="btn" data-a="share">Share card</button>','<button class="btn" data-a="text">Copy as text</button>');
+ if(E){acts.push(`<a class="btn" href="#edit-${p.id}">Edit</a>`,'<button class="btn" data-a="dup">Duplicate</button>');
+  if(['developed','at_mill','received'].includes(st))acts.push('<button class="btn" data-a="alloc">Edit recipe</button>');
+  if(st==='draft'||st==='in_dev')acts.push('<button class="btn danger" data-a="drop">Drop</button>');}
+ const tl=[{c:STAGES.draft.c,t:'Program created',d:p.created_at}];
+ if(p.sent_on)tl.push({c:STAGES.in_dev.c,t:'Given to production',d:p.sent_on});
+ if(p.developed_on)tl.push({c:STAGES.developed.c,t:`Developed — design no. ${p.design_no}`+(p.sent_on?` (${days(p.sent_on,p.developed_on)} days)`:''),d:p.developed_on});
+ ds.slice().reverse().forEach(d=>{tl.push({c:STAGES.at_mill.c,t:`Sent to ${d.mill}`+(d.qty_mtrs?` · ${d.qty_mtrs} m`:''),d:d.sent_on});if(d.received_on)tl.push({c:STAGES.received.c,t:`Received from ${d.mill} (${days(d.sent_on,d.received_on)} days)`+(d.result?` · ${d.result}`:''),d:d.received_on})});
+ if(p.dropped_on)tl.push({c:STAGES.dropped.c,t:'Dropped'+(p.drop_reason?` — ${p.drop_reason}`:''),d:p.dropped_on});
+ const imgs=(a,label)=>a&&a.length?`<div class="panel"><h3>${label}</h3><div class="thumbs">${a.map(u=>`<img src="${esc(u)}" alt="${label}" data-zoom>`).join('')}</div></div>`:'';
+ return `<a href="#programs" class="sm mut">‹ Programs</a>
+ <div class="row" style="margin-top:6px"><h1>#${esc(p.program_no)} ${esc(p.name)}</h1>${pill(st)}</div>
+ ${p.design_no?`<p style="margin:6px 0 0">Design no. <b style="background:var(--yel);color:#151515;padding:2px 8px;border-radius:6px">${esc(p.design_no)}</b>${p.final_gsm?` <span class="mut">· ${esc(p.final_gsm)} GSM</span>`:''}</p>`:''}
+ <div class="row" style="margin-top:14px">${acts.join('')}</div>
+ <div class="cardwrap">${cardHTML(p)}</div>
+ ${imgs(p.ref_images,'Pattern / reference photos')}
+ ${p.recipe_notes?`<div class="panel"><h3>Recipe notes</h3><p style="white-space:pre-wrap;margin:6px 0 0">${esc(p.recipe_notes)}</p></div>`:''}
+ ${imgs(p.fabric_images,'Developed fabric photos')}
+ ${ds.length?`<div class="panel"><h3>Mill dispatches</h3>${ds.map(d=>dispHTML(d,false)).join('')}</div>`:''}
+ <div class="panel"><h3>Timeline</h3><ul class="tl" style="margin-top:6px">${tl.map(x=>`<li style="--c:${x.c}"><i></i><span>${esc(x.t)}</span><span class="sm mut">${fd(x.d)}</span></li>`).join('')}</ul></div>
+ ${S.role==='admin'?'<p style="margin-top:20px"><button class="btn danger ghost" data-a="del">Delete program</button></p>':''}`;
+}
+function dispHTML(d,withProg){
+ const p=prog(d.program_id),late=!d.received_on&&d.expected_on&&days(d.expected_on)>0;
+ const out=d.received_on?`Back ${fd(d.received_on)} · ${days(d.sent_on,d.received_on)} days`:`Out ${days(d.sent_on)} days · due ${fd(d.expected_on)}`;
+ return `<div class="disp"><div class="row">
+  <div class="sp">${withProg&&p?`<a href="#p-${p.id}"><b>${esc(p.design_no||'#'+p.program_no)}</b> ${esc(p.name)}</a><br>`:''}
+   <b>${esc(d.mill)}</b> <span class="mut sm">· ${esc(d.purpose||'')}${d.qty_mtrs?` · ${esc(d.qty_mtrs)} m`:''} · sent ${fd(d.sent_on)}</span>
+   <div class="sm ${late?'late':'mut'}">${late?`Overdue by ${days(d.expected_on)} days · `:''}${esc(out)}${d.result?` · ${esc(d.result)}`:''}</div>
+   ${d.instructions?`<div class="sm">${esc(d.instructions)}</div>`:''}${d.remarks?`<div class="sm mut">${esc(d.remarks)}</div>`:''}</div>
+  ${canEdit()?(d.received_on?`<button class="btn ghost" data-a="recv" data-d="${d.id}">Edit</button>`:`<button class="btn pri" data-a="recv" data-d="${d.id}">Mark received</button>`):''}
+ </div></div>`;
+}
+function vMill(){
+ const ds=S.dispatches.slice().sort((a,b)=>a.sent_on<b.sent_on?1:-1);
+ const openL=ds.filter(d=>!d.received_on).sort((a,b)=>(a.expected_on||'')<(b.expected_on||'')?-1:1);
+ const shown=S.millTab==='open'?openL:ds.filter(d=>d.received_on);
+ const mills=[...new Set(ds.map(d=>d.mill))].map(m=>{const all=ds.filter(d=>d.mill===m),r=all.filter(d=>d.received_on);
+  return {m,sent:all.length,open:all.length-r.length,avg:avg(r.map(d=>days(d.sent_on,d.received_on))),late:r.filter(d=>d.expected_on&&d.received_on>d.expected_on).length+all.filter(d=>!d.received_on&&d.expected_on&&days(d.expected_on)>0).length}});
+ return `<div class="row"><h1>Mill tracker</h1><span class="sp"></span>${canEdit()?'<button class="btn pri" data-a="newmill">+ Send sample to mill</button>':''}</div>
+ <div class="chips" style="margin-top:14px"><button class="chip ${S.millTab==='open'?'on':''}" data-m="open">At mill · ${openL.length}</button><button class="chip ${S.millTab==='done'?'on':''}" data-m="done">Received · ${ds.length-openL.length}</button></div>
+ <div class="panel" style="margin-top:8px">${shown.map(d=>dispHTML(d,true)).join('')||'<div class="empty">Nothing here.</div>'}</div>
+ ${mills.length?`<div class="panel"><h2>Mill scorecard</h2><div class="scroll"><table class="t" style="margin-top:8px"><tr><th>Mill</th><th class="n">Sent</th><th class="n">At mill</th><th class="n">Avg days</th><th class="n">Late</th></tr>
+ ${mills.map(x=>`<tr><td>${esc(x.m)}</td><td class="n">${x.sent}</td><td class="n">${x.open}</td><td class="n">${x.avg==null?'—':x.avg.toFixed(1)}</td><td class="n">${x.late}</td></tr>`).join('')}</table></div></div>`:''}`;
+}
+function vUsers(){
+ if(S.role!=='admin')return '<p>Only admins can manage users.</p>';
+ return `<h1>Users</h1><p class="mut">People listed here can sign in. Editors create programs, allocate design numbers and log mill movements; viewers can only see and share. Each person also needs a login under Supabase → Authentication → Users (anyone already using the yarn tracker already has one).</p>
+ <div class="panel"><form id="uform" class="grid" style="align-items:end">${fld('email','Email','','email','required')}
+ <div><label for="f-role">Role</label><select id="f-role" name="role"><option value="editor">Editor</option><option value="viewer">Viewer</option><option value="admin">Admin</option></select></div>
+ <div><button class="btn pri" type="submit" style="width:100%">Add user</button></div></form></div>
+ <div class="panel"><div class="scroll"><table class="t"><tr><th>Email</th><th>Role</th><th></th></tr>
+ ${S.users.map(u=>`<tr><td>${esc(u.email)}</td><td>${esc(u.role)}</td><td class="n">${u.email===S.email?'<span class="sm mut">you</span>':`<button class="btn ghost danger" data-del-user="${u.id}">Remove</button>`}</td></tr>`).join('')}</table></div></div>`;
+}
+
+/* ---------- program form ---------- */
+let FB=[];
+function barsHTML(){
+ return FB.map((b,i)=>`<div class="bar"><h3><em>${esc(b.bar)}</em><span class="sp"></span>${FB.length>1?`<button type="button" class="btn ghost danger" data-rmbar="${i}" aria-label="Remove ${esc(b.bar)}">Remove</button>`:''}</h3>
+ <div class="grid" style="margin-top:8px">
+  ${fld(`yarn_${i}`,'Yarn',b.yarn,'text','list="dl-yarn"')}
+  ${fld(`taar_${i}`,'Taar (ends)',b.taar,'number','inputmode="numeric"')}
+  ${fld(`beams_${i}`,'Beams',b.beams,'number','inputmode="numeric"')}
+  ${fld(`disc_${i}`,'Disc / chain',b.disc)}
+  ${fld(`threading_${i}`,'Threading',b.threading,'text','list="dl-thr"')}
+ </div></div>`).join('');
+}
+function harvest(f){FB=FB.map((b,i)=>({bar:b.bar,yarn:f[`yarn_${i}`]?.value.trim()||'',taar:num(f[`taar_${i}`]?.value),beams:num(f[`beams_${i}`]?.value),disc:f[`disc_${i}`]?.value.trim()||'',threading:f[`threading_${i}`]?.value.trim()||''}))}
+let FIMG=[];
+function vForm(id){
+ if(!canEdit())return '<p>You have view-only access.</p>';
+ const p=id?prog(id):null;if(id&&!p)return '<p>Program not found.</p>';
+ const v=p||{program_no:nextNo(),name:'',machine:'',on_mach:'',gsm:'',cpc:'',fabric_mtrs:'',purpose:'',notes:''};
+ FB=p?JSON.parse(JSON.stringify(p.bars||[])):[1,2,3,4].map(n=>({bar:'L'+n}));
+ FIMG=p?[...(p.ref_images||[])]:[];
+ const prev=S.programs.slice().sort((a,b)=>b.program_no-a.program_no);
+ return `<a href="${p?'#p-'+p.id:'#programs'}" class="sm mut">‹ ${p?'Back to program':'Programs'}</a>
+ <h1 style="margin-top:6px">${p?'Edit program #'+esc(p.program_no):'New sampling program'}</h1>
+ <form id="pform" novalidate>
+ ${!p&&prev.length?`<div class="panel"><label for="copyfrom">Start from an earlier program (copies machine, yarns, threading)</label><select id="copyfrom"><option value="">— Blank card —</option>${prev.map(x=>`<option value="${x.id}">#${esc(x.program_no)} ${esc(x.name)}${x.design_no?' · '+esc(x.design_no):''}</option>`).join('')}</select></div>`:''}
+ <div class="panel"><div class="grid">
+  ${fld('program_no','Program no.',v.program_no,'number','required inputmode="numeric"')}
+  <div style="grid-column:span 2">${fld('pname','Name',v.name,'text','required placeholder="e.g. New Design (MD) - Pink2"')}</div>
+  ${fld('machine','Machine',v.machine,'text','list="dl-mach" placeholder="e.g. F1 / M-08"')}
+  ${fld('on_mach','On mach (width)',v.on_mach,'text','placeholder="105&quot;"')}
+  ${fld('cpc','CPC',v.cpc,'number','step="0.01" inputmode="decimal"')}
+  ${fld('gsm','GSM (target)',v.gsm,'number','inputmode="decimal"')}
+  ${fld('fabric_mtrs','Fabric (mtrs)',v.fabric_mtrs,'number','inputmode="decimal"')}
+  ${fld('purpose','For (customer / range)',v.purpose)}
+ </div></div>
+ <div class="panel"><div class="row"><h2>Bars</h2><span class="sp"></span><button type="button" class="btn" id="addbar">+ Add bar</button></div>
+  <div id="bars">${barsHTML()}</div></div>
+ <div class="panel"><label for="f-notes">Notes for production</label><textarea id="f-notes" name="notes">${esc(v.notes||'')}</textarea>
+  <label style="margin-top:12px">Pattern / chain photos</label><div class="thumbs" id="pimgs"></div>
+  <input type="file" id="pfile" accept="image/*" multiple style="margin-top:8px"></div>
+ <div class="row" style="margin-top:16px;justify-content:flex-end">
+  <a class="btn ghost" href="${p?'#p-'+p.id:'#programs'}">Cancel</a>
+  <button class="btn" type="submit" data-mode="save">${p?'Save changes':'Save as draft'}</button>
+  ${!p?'<button class="btn pri" type="submit" data-mode="send">Save & send to production</button>':''}
+ </div></form>`;
+}
+function drawImgs(){$('#pimgs').innerHTML=FIMG.map((u,i)=>`<span class="rm"><img src="${esc(u)}" alt="Pattern photo ${i+1}"><button type="button" data-rmimg="${i}" aria-label="Remove photo">×</button></span>`).join('')}
+function bindForm(id){
+ const f=$('#pform');if(!f)return;
+ drawImgs();
+ $('#addbar').onclick=()=>{harvest(f);FB.push({bar:'L'+(FB.length+1)});$('#bars').innerHTML=barsHTML()};
+ $('#bars').onclick=e=>{const i=e.target.dataset.rmbar;if(i==null)return;harvest(f);FB.splice(+i,1);FB.forEach((b,j)=>b.bar='L'+(j+1));$('#bars').innerHTML=barsHTML()};
+ $('#pimgs').onclick=e=>{const i=e.target.dataset.rmimg;if(i==null)return;FIMG.splice(+i,1);drawImgs()};
+ $('#pfile').onchange=async e=>{for(const file of e.target.files){try{toast('Uploading photo…');FIMG.push(await api.upload(file));drawImgs()}catch(err){toast(err.message,true)}}e.target.value=''};
+ const cf=$('#copyfrom');
+ if(cf)cf.onchange=()=>{const s=prog(cf.value);if(!s)return;
+  ['machine','on_mach','cpc','gsm','fabric_mtrs','purpose'].forEach(k=>{f[k].value=s[k]??''});
+  FB=JSON.parse(JSON.stringify(s.bars||[]));$('#bars').innerHTML=barsHTML();f.pname.value=s.name+' (new)';f.pname.focus();f.pname.select()};
+ let mode='save';
+ f.querySelectorAll('[type=submit]').forEach(b=>b.onclick=()=>mode=b.dataset.mode);
+ f.onsubmit=async e=>{e.preventDefault();harvest(f);
+  const no=parseInt(f.program_no.value,10),name=f.pname.value.trim();
+  if(!no)return toast('Enter a program number',true);
+  if(!name)return toast('Give the program a name',true);
+  if(S.programs.some(x=>x.program_no===no&&x.id!==id))return toast(`Program no. ${no} already exists`,true);
+  const bars=FB.filter(b=>b.yarn||b.disc||b.threading||b.taar);
+  if(!bars.length)return toast('Fill in at least one bar',true);
+  const row={program_no:no,name,machine:f.machine.value.trim(),on_mach:f.on_mach.value.trim(),cpc:num(f.cpc.value),gsm:num(f.gsm.value),fabric_mtrs:num(f.fabric_mtrs.value),purpose:f.purpose.value.trim(),notes:f.notes.value.trim(),bars,ref_images:FIMG};
+  if(id)row.id=id;else{row.status=mode==='send'?'in_dev':'draft';if(mode==='send')row.sent_on=today()}
+  const btns=f.querySelectorAll('button');btns.forEach(b=>b.disabled=true);
+  try{const r=await api.save('prog',row);toast(id?'Saved':mode==='send'?'Saved — sent to production':'Saved as draft');location.hash='p-'+r.id}
+  catch(err){toast(err.message,true)}finally{btns.forEach(b=>b.disabled=false)}
+ };
+}
+
+/* ---------- actions ---------- */
+function actSend(p){modal('Send to production',`<p class="mut" style="margin:0">Marks #${esc(p.program_no)} as given to production. Share the card to the sampling group after this.</p>${fld('sent_on','Date given',today(),'date','required')}`,
+ {submit:'Mark as sent',onSubmit:async v=>{await api.save('prog',{id:p.id,status:'in_dev',sent_on:v.sent_on||today()});toast('Marked as in development')}})}
+function actAlloc(p){
+ FIMG=[...(p.fabric_images||[])];
+ modal(p.design_no?'Edit recipe':'Allocate design number',`
+ ${fld('design_no','Design no.',p.design_no||'','text','required placeholder="e.g. GK-4104"')}
+ <div class="grid">${fld('developed_on','Developed on',p.developed_on||today(),'date')}${fld('final_gsm','Final GSM',p.final_gsm??'','number','inputmode="decimal"')}${fld('final_cpc','Final CPC',p.final_cpc??'','number','step="0.01" inputmode="decimal"')}</div>
+ <div><label for="f-recipe">Recipe notes (changes vs. program, machine settings, run-in)</label><textarea id="f-recipe" name="recipe_notes">${esc(p.recipe_notes||'')}</textarea></div>
+ <div><label>Fabric photos</label><div class="thumbs" id="pimgs"></div><input type="file" id="pfile" accept="image/*" multiple style="margin-top:8px"></div>`,
+ {submit:p.design_no?'Save':'Allocate',
+  onOpen:()=>{drawImgs();$('#pimgs').onclick=e=>{const i=e.target.dataset.rmimg;if(i!=null){FIMG.splice(+i,1);drawImgs()}};
+   $('#pfile').onchange=async e=>{for(const file of e.target.files){try{toast('Uploading photo…');FIMG.push(await api.upload(file));drawImgs()}catch(err){toast(err.message,true)}}e.target.value=''}},
+  onSubmit:async v=>{const dn=v.design_no.trim();if(!dn){toast('Enter the design number',true);return false}
+   const clash=S.programs.find(x=>x.id!==p.id&&String(x.design_no||'').toLowerCase()===dn.toLowerCase());
+   if(clash){toast(`${dn} is already used by program #${clash.program_no}`,true);return false}
+   await api.save('prog',{id:p.id,status:p.status==='in_dev'?'developed':p.status,design_no:dn,developed_on:v.developed_on||today(),final_gsm:num(v.final_gsm),final_cpc:num(v.final_cpc),recipe_notes:v.recipe_notes.trim(),fabric_images:FIMG});
+   toast(`Design no. ${dn} allocated`)}})}
+function actMill(p){
+ const devd=S.programs.filter(x=>['developed','received','at_mill'].includes(stageOf(x))).sort((a,b)=>b.program_no-a.program_no);
+ if(!p&&!devd.length)return toast('No developed samples yet — allocate a design number first',true);
+ const exp=addDays(today(),CFG.MILL_RETURN_DAYS);
+ modal('Send sample to mill',`
+ ${p?`<p style="margin:0"><b>${esc(p.design_no)}</b> · #${esc(p.program_no)} ${esc(p.name)}</p>`:`<div><label for="f-pid">Sample</label><select id="f-pid" name="program_id" required>${devd.map(x=>`<option value="${x.id}">${esc(x.design_no)} · #${esc(x.program_no)} ${esc(x.name)}</option>`).join('')}</select></div>`}
+ ${fld('mill','Mill',CFG.MILLS[0]||'','text','list="dl-mill" required')}
+ <div class="grid"><div><label for="f-purpose">For</label><select id="f-purpose" name="purpose">${['Dyeing','Dyeing + finishing','Finishing only','Printing','Other'].map(o=>`<option>${o}</option>`).join('')}</select></div>${fld('qty_mtrs','Qty (mtrs)','','number','inputmode="decimal"')}</div>
+ ${fld('instructions','Shade / instructions','')}
+ <div class="grid">${fld('sent_on','Sent on',today(),'date','required')}${fld('expected_on','Expected back',exp,'date')}</div>`,
+ {submit:'Log dispatch',onOpen:f=>{f.sent_on.onchange=()=>{f.expected_on.value=addDays(f.sent_on.value,CFG.MILL_RETURN_DAYS)}},
+  onSubmit:async v=>{if(!v.mill.trim()){toast('Enter the mill name',true);return false}
+   await api.save('disp',{program_id:p?p.id:v.program_id,mill:v.mill.trim(),purpose:v.purpose,qty_mtrs:num(v.qty_mtrs),instructions:v.instructions.trim(),sent_on:v.sent_on||today(),expected_on:v.expected_on||null});
+   fillLists();toast(`Logged — sent to ${v.mill.trim()}`)}})}
+function actRecv(d){
+ modal(d.received_on?'Edit receipt':'Mark received from mill',`<p class="mut" style="margin:0">${esc(prog(d.program_id)?.design_no||'')} · sent to ${esc(d.mill)} on ${fd(d.sent_on)}</p>
+ <div class="grid">${fld('received_on','Received on',d.received_on||today(),'date','required')}${fld('received_qty','Qty received (mtrs)',d.received_qty??'','number','inputmode="decimal"')}</div>
+ <div><label for="f-result">Result</label><select id="f-result" name="result">${['','Approved','Shade off — redo','Finish issue','Rejected'].map(o=>`<option ${o===(d.result||'')?'selected':''}>${o}</option>`).join('')}</select></div>
+ ${fld('remarks','Remarks',d.remarks||'')}
+ ${d.received_on?'<button type="button" class="btn ghost danger" id="unrecv">Undo receipt (still at mill)</button>':''}`,
+ {submit:'Save',onOpen:()=>{const u=$('#unrecv');if(u)u.onclick=async()=>{try{await api.save('disp',{id:d.id,received_on:null,received_qty:null,result:''});closeModal();route()}catch(e){toast(e.message,true)}}},
+  onSubmit:async v=>{await api.save('disp',{id:d.id,received_on:v.received_on||today(),received_qty:num(v.received_qty),result:v.result,remarks:v.remarks.trim()});toast('Receipt marked')}})}
+function actDrop(p){modal('Drop this program',`${fld('drop_reason','Reason','','text','placeholder="e.g. Hand-feel not right"')}`,
+ {submit:'Drop',onSubmit:async v=>{await api.save('prog',{id:p.id,status:'dropped',dropped_on:today(),drop_reason:v.drop_reason.trim()});toast('Dropped')}})}
+function actDup(p){
+ const row={program_no:nextNo(),name:p.name+' (copy)',machine:p.machine,on_mach:p.on_mach,cpc:p.cpc,gsm:p.gsm,fabric_mtrs:p.fabric_mtrs,purpose:p.purpose,notes:p.notes,bars:JSON.parse(JSON.stringify(p.bars||[])),ref_images:[...(p.ref_images||[])],status:'draft'};
+ api.save('prog',row).then(r=>{toast(`Created #${r.program_no} — rename and adjust it`);location.hash='edit-'+r.id}).catch(e=>toast(e.message,true));
+}
+function actDel(p){modal('Delete program?',`<p style="margin:0">This permanently deletes #${esc(p.program_no)} ${esc(p.name)} and its mill log. Use Drop instead if you only want it out of the way.</p>`,
+ {submit:'Delete',onSubmit:async()=>{await api.remove('prog',p.id);toast('Deleted');location.hash='programs'}});
+ $('#mform [type=submit]').classList.add('danger');
+}
+function exportCSV(){
+ const cols=['program_no','name','stage','design_no','machine','on_mach','cpc','gsm','final_gsm','fabric_mtrs','purpose','sent_on','developed_on','dev_days','last_mill','mill_sent','mill_received','yarns'];
+ const rows=S.programs.slice().sort((a,b)=>a.program_no-b.program_no).map(p=>{const d=dispOf(p.id)[0]||{};
+  return {...p,stage:STAGES[stageOf(p)].label,dev_days:p.sent_on&&p.developed_on?days(p.sent_on,p.developed_on):'',last_mill:d.mill||'',mill_sent:d.sent_on||'',mill_received:d.received_on||'',yarns:(p.bars||[]).map(b=>`${b.bar}: ${b.yarn||''}`).join(' | ')}});
+ const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;
+ const csv=[cols.join(','),...rows.map(r=>cols.map(c=>q(r[c])).join(','))].join('\n');
+ if(DEMO){modal('CSV export',`<p class="mut" style="margin:0">On the live site this downloads as a file. Preview:</p><textarea style="min-height:200px;font-size:12px">${esc(csv)}</textarea>`,{});return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=`sampling-programs-${today()}.csv`;document.body.append(a);a.click();a.remove();
+}
+
+/* ---------- routing ---------- */
+function route(){
+ if(!S.role&&!DEMO)return;
+ const h=decodeURIComponent(location.hash.slice(1))||'home';
+ const app=$('#app');let key=h;
+ if(h.startsWith('p-')){key='programs';app.innerHTML=vDetail(h.slice(2))}
+ else if(h.startsWith('edit-')){key='programs';app.innerHTML=vForm(h.slice(5));bindForm(h.slice(5))}
+ else if(h==='new'){app.innerHTML=vForm(null);bindForm(null)}
+ else if(h==='programs')app.innerHTML=vList();
+ else if(h==='mill')app.innerHTML=vMill();
+ else if(h==='users')app.innerHTML=vUsers();
+ else{key='home';app.innerHTML=vHome()}
+ document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.n===key));
+}
+window.addEventListener('hashchange',()=>{closeModal();route();window.scrollTo(0,0)});
+
+document.addEventListener('click',e=>{
+ const t=e.target.closest('[data-a],[data-stage],[data-f],[data-m],[data-zoom],[data-del-user],#csv');if(!t)return;
+ const h=location.hash.slice(1),p=h.startsWith('p-')?prog(h.slice(2)):null;
+ if(t.dataset.stage){S.filter=t.dataset.stage;S.q='';return}
+ if(t.dataset.f){S.filter=t.dataset.f;$('#lst').innerHTML=listBody();return}
+ if(t.dataset.m){S.millTab=t.dataset.m;route();return}
+ if(t.id==='csv')return exportCSV();
+ if(t.dataset.zoom!=null)return modal('Photo',`<img src="${esc(t.src)}" alt="" style="width:100%;border-radius:8px">`,{});
+ if(t.dataset.delUser){const u=S.users.find(x=>x.id===t.dataset.delUser);if(u)modal('Remove user?',`<p style="margin:0">${esc(u.email)} will lose access to Sampling Desk.</p>`,{submit:'Remove',onSubmit:async()=>{await api.remove('users',u.id);toast('Removed')}});return}
+ const a=t.dataset.a;
+ if(a==='newmill')return actMill(null);
+ if(a==='recv'){const d=S.dispatches.find(x=>x.id===t.dataset.d);if(d)actRecv(d);return}
+ if(!p)return;
+ ({send:actSend,alloc:actAlloc,mill:actMill,drop:actDrop,dup:actDup,del:actDel,
+   share:shareCard,
+   text:async x=>{try{await navigator.clipboard.writeText(cardText(x));toast('Copied — paste into WhatsApp')}catch(err){modal('Copy text',`<textarea style="min-height:260px">${esc(cardText(x))}</textarea>`,{})}},
+   restore:async x=>{try{await api.save('prog',{id:x.id,status:'draft',dropped_on:null,drop_reason:''});toast('Restored to draft');route()}catch(err){toast(err.message,true)}}
+ })[a]?.(p);
+});
+document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;$('#lst').innerHTML=listBody()}});
+document.addEventListener('submit',async e=>{
+ if(e.target.id!=='uform')return;e.preventDefault();
+ const f=e.target,email=f.email.value.trim().toLowerCase();
+ if(!/^\S+@\S+\.\S+$/.test(email))return toast('Enter a valid email',true);
+ if(S.users.some(u=>u.email.toLowerCase()===email))return toast('Already added',true);
+ try{await api.save('users',{email,role:f.role.value});toast('User added');route()}catch(err){toast(err.message,true)}
+});
+
+/* ---------- auth + boot ---------- */
+function showLogin(msg){
+ $('#nav').hidden=true;
+ $('#app').innerHTML=`<form class="login panel" id="login"><h1>Sign in</h1><p class="mut" style="margin:0">${esc(CFG.COMPANY)} · Sampling Desk</p>
+  ${msg?`<p class="late" style="margin:0">${esc(msg)}</p>`:''}
+  ${fld('email','Email','','email','autocomplete="username" required')}${fld('password','Password','','password','autocomplete="current-password" required')}
+  <button class="btn pri" type="submit">Sign in</button></form>`;
+ $('#login').onsubmit=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('button');b.disabled=true;
+  const {error}=await sb.auth.signInWithPassword({email:f.email.value.trim(),password:f.password.value});
+  if(error){b.disabled=false;return toast(error.message,true)}
+  boot()};
+}
+async function boot(){
+ try{
+  if(DEMO)$('#demo').hidden=false;
+  const ok=await api.init();
+  if(!ok)return showLogin();
+  if(!S.role){showLogin(`${S.email} is not on the Sampling Desk user list. Ask Ronik to add you.`);await sb.auth.signOut();return}
+  $('#nav').hidden=false;$('#navUsers').hidden=S.role!=='admin';$('#navNew').hidden=!canEdit();
+  $('#who').innerHTML=`<span>${esc(S.email)} · ${esc(S.role)}</span>${DEMO?'<button id="reset">Reset demo</button>':'<button id="out">Sign out</button>'}`;
+  const o=$('#out');if(o)o.onclick=async()=>{await sb.auth.signOut();location.hash='';location.reload()};
+  const r=$('#reset');if(r)r.onclick=()=>{try{localStorage.removeItem(LS)}catch(e){}Object.assign(S,seed());route();toast('Demo data reset')};
+  fillLists();route();
+  if(!DEMO)setInterval(async()=>{if(!$('#modal').hidden||location.hash.startsWith('#edit')||location.hash==='#new')return;try{await api.loadAll();fillLists();route()}catch(e){}},120000);
+ }catch(e){$('#app').innerHTML=`<div class="panel"><h2>Could not start</h2><p>${esc(e.message||e)}</p></div>`}
+}
+boot();
+}
+</script>
+</body>
+</html>
