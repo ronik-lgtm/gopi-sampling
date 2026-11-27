@@ -130,6 +130,35 @@ table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums}
 .login{max-width:380px;margin:8vh auto;display:grid;gap:12px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:22px;text-align:center}
 .login img{width:150px;margin:6px auto 4px;display:block}
 .login form,.login .fl{text-align:left;display:grid;gap:12px}
+.slot{display:grid;gap:8px}
+.slot-img{aspect-ratio:4/3;border:1px dashed #CFCFD4;border-radius:10px;background:#FAFAFA;display:grid;place-items:center;overflow:hidden;color:var(--mut);font-size:12px;text-align:center;padding:4px}
+.slot-img img{width:100%;height:100%;object-fit:contain;background:#fff}
+.slot .btn{justify-content:center}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.face{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:12px;display:grid;gap:10px;align-content:start}
+.face h3{margin:0}
+.face .big{aspect-ratio:3/4;border-radius:8px;background:#FAFAFA;border:1px solid #F0F0F1;display:grid;place-items:center;overflow:hidden;color:var(--mut)}
+.face .big img{width:100%;height:100%;object-fit:contain;cursor:zoom-in;background:#fff}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-top:12px}
+.dtile{background:#fff;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;text-decoration:none;color:var(--ink);display:flex;flex-direction:column;transition:border-color .15s,transform .15s}
+.dtile:hover{border-color:var(--brand);transform:translateY(-1px)}
+.dtile .dimg{aspect-ratio:4/3;background:#F3F3F4;display:grid;place-items:center;color:var(--mut);font-size:12px;overflow:hidden}
+.dtile .dimg img{width:100%;height:100%;object-fit:cover}
+.dtile .dmeta{padding:10px 12px;display:grid;gap:4px}
+.dtile b{font-size:16px;font-weight:600}
+.dlink{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid #F0F0F1}
+.dlink:first-of-type{border-top:0}
+.dthumbs{display:flex;gap:6px}
+.dthumbs img,.dthumbs span{width:64px;height:64px;border-radius:8px;border:1px solid var(--line);object-fit:cover;cursor:zoom-in;background:#FAFAFA}
+.dthumbs span{display:grid;place-items:center;font-size:10px;color:var(--mut);cursor:default;text-align:center}
+.linkform{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:8px;align-items:end;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.linkform label{margin-bottom:4px}
+details.pc summary{cursor:pointer;color:var(--brand);font-weight:500;margin-top:10px}
+.prim{--c:var(--brand)}.sec{--c:#6B6B6B}
+@media(max-width:720px){
+ .two{grid-template-columns:1fr}.linkform{grid-template-columns:1fr}.dlink{grid-template-columns:auto minmax(0,1fr)}.dlink>.row{grid-column:1/-1}.dthumbs img,.dthumbs span{width:72px;height:72px}
+ .dgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 @media(max-width:720px){
  main{padding:14px 12px 60px}.top{padding:0 12px}#nav{padding:0 8px}
  .brand small,.who .role{display:none}
@@ -154,6 +183,7 @@ table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums}
 <nav id="nav" hidden>
   <a href="#home" data-n="home">Dashboard</a>
   <a href="#programs" data-n="programs">Programs</a>
+  <a href="#library" data-n="library">Design library</a>
   <a href="#new" data-n="new" id="navNew">New program</a>
   <a href="#mill" data-n="mill">Mill tracker</a>
   <a href="#users" data-n="users" id="navUsers" hidden>Users</a>
@@ -163,14 +193,14 @@ table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums}
 <main id="app"><p class="mut">Loading…</p></main>
 <div id="modal" hidden></div>
 <div id="toast" hidden></div>
-<datalist id="dl-yarn"></datalist><datalist id="dl-thr"></datalist><datalist id="dl-mill"></datalist><datalist id="dl-mach"></datalist>
+<datalist id="dl-yarn"></datalist><datalist id="dl-thr"></datalist><datalist id="dl-mill"></datalist><datalist id="dl-mach"></datalist><datalist id="dl-des"></datalist>
 
 <script>
 {
 const CFG=Object.assign({COMPANY:'Gopi Knitts',MILLS:[],MILL_RETURN_DAYS:10,DEV_ALERT_DAYS:5},window.APP_CONFIG||{});
 const DEMO=!CFG.SUPABASE_URL||!CFG.SUPABASE_ANON_KEY;
-const T={prog:'sampling_programs',disp:'sampling_dispatches',users:'sampling_users'};
-const S={programs:[],dispatches:[],users:[],role:null,email:null,filter:'all',q:'',millTab:'open'};
+const T={prog:'sampling_programs',disp:'sampling_dispatches',users:'sampling_users',des:'sampling_designs'};
+const S={programs:[],dispatches:[],users:[],designs:[],role:null,email:null,filter:'all',q:'',millTab:'open',dq:'',dfilter:'all',noLib:false};
 let sb=null;
 
 /* ---------- helpers ---------- */
@@ -206,6 +236,39 @@ function stageOf(p){
 const pill=k=>`<span class="pill" style="--c:${STAGES[k].c}">${STAGES[k].label}</span>`;
 const prog=id=>S.programs.find(p=>p.id===id);
 const nextNo=()=>Math.max(0,...S.programs.map(p=>+p.program_no||0))+1;
+/* ---------- designs ---------- */
+const MAX_SEC=10;
+const des=id=>S.designs.find(d=>d.id===id);
+const desByNo=no=>{const n=String(no||'').trim().toLowerCase();return n?S.designs.find(d=>String(d.design_no).toLowerCase()===n):null};
+const linked=d=>d&&d.program_id&&prog(d.program_id)?prog(d.program_id):null;
+const desOf=pid=>S.designs.filter(d=>d.program_id===pid).sort((a,b)=>((a.link_type==='primary'?0:1)-(b.link_type==='primary'?0:1))||String(a.design_no).localeCompare(String(b.design_no),undefined,{numeric:true}));
+const primaryOf=pid=>S.designs.find(d=>d.program_id===pid&&d.link_type==='primary');
+const byDesNo=(a,b)=>String(b.design_no).localeCompare(String(a.design_no),undefined,{numeric:true});
+const typePill=t=>t==='primary'?'<span class="pill prim">Primary</span>':t==='secondary'?'<span class="pill sec">Secondary</span>':'';
+async function clearPrimary(p){
+ if(!p)return;const patch={id:p.id,design_no:null};
+ if(p.status==='developed'&&!dispOf(p.id).length){patch.status='in_dev';patch.developed_on=null}
+ await api.save('prog',patch);
+}
+async function linkDesign(d,p,type){
+ if(type==='secondary'){const n=desOf(p.id).filter(x=>x.link_type==='secondary'&&x.id!==d.id).length;if(n>=MAX_SEC)throw new Error(`#${p.program_no} already has ${MAX_SEC} secondary designs`)}
+ const old=linked(d);
+ if(old&&old.id!==p.id&&d.link_type==='primary')await clearPrimary(old);
+ if(old&&old.id===p.id&&d.link_type==='primary'&&type==='secondary')await clearPrimary(p);
+ if(type==='primary'){const cur=primaryOf(p.id);if(cur&&cur.id!==d.id)await api.save('des',{id:cur.id,link_type:'secondary'})}
+ await api.save('des',{id:d.id,program_id:p.id,link_type:type});
+ if(type==='primary'){const fresh=prog(p.id),patch={id:p.id,design_no:d.design_no};
+  if(fresh.status==='draft'||fresh.status==='in_dev'){patch.status='developed';patch.developed_on=fresh.developed_on||today()}
+  await api.save('prog',patch)}
+}
+async function unlinkDesign(d){
+ const p=linked(d);if(p&&d.link_type==='primary')await clearPrimary(p);
+ await api.save('des',{id:d.id,program_id:null,link_type:null});
+}
+let SLOT={},UPL=0;
+function slotHTML(key,label,url){return `<div class="slot"><div class="slot-img" id="slot-${key}">${url?`<img src="${esc(url)}" alt="${esc(label)}">`:`${esc(label)}<br>no photo yet`}</div><label class="btn">${url?'Replace':'Add'} ${esc(label.toLowerCase())}<input type="file" accept="image/*" hidden data-slotfile="${key}"></label></div>`}
+function bindSlots(root,onDone){root.querySelectorAll('[data-slotfile]').forEach(inp=>inp.onchange=async()=>{const f=inp.files[0];if(!f)return;const k=inp.dataset.slotfile;UPL++;toast('Uploading photo…');
+ try{const url=await api.upload(f,2000);SLOT[k]=url;const box=document.getElementById('slot-'+k);if(box)box.innerHTML=`<img src="${esc(url)}" alt="">`;if(onDone)await onDone(k,url);toast('Photo saved')}catch(e){toast(e.message||'Upload failed',true)}finally{UPL--;inp.value=''}})}
 
 /* ---------- demo data ---------- */
 function seed(){
@@ -230,14 +293,16 @@ function seed(){
  const dispatches=[
   D({program_id:id(45),mill:'Mill A (Pandesara)',purpose:'Dyeing + finishing',instructions:'Optical white, soft finish',qty_mtrs:40,sent_on:d(16),expected_on:d(6)}),
   D({program_id:id(44),mill:'Mill B (Sachin)',purpose:'Dyeing',instructions:'Nude shade card #12',qty_mtrs:30,sent_on:d(30),expected_on:d(18),received_on:d(19),received_qty:28,result:'Approved'})];
- return {programs,dispatches,users:[{id:uid(),email:'demo@gopiknitts.org',role:'admin'}]};
+ const X=(no,pn,type,name,dd)=>({id:uid(),design_no:no,name,notes:'',developed_on:d(dd),front_url:null,back_url:null,program_id:pn?id(pn):null,link_type:pn?type:null,created_at:d(dd)+'T12:00:00'});
+ const designs=[X('GK-4101',44,'primary','Stretch net, nude',33),X('GK-4102',45,'primary','Jacquard floral, white',19),X('GK-4104',45,'secondary','Floral, smaller repeat',17),X('GK-4103',46,'primary','Suiting twill, grey',9),X('3160',null,null,'Powernet, plain',60)];
+ return {programs,dispatches,designs,users:[{id:uid(),email:'demo@gopiknitts.org',role:'admin'}]};
 }
-const LS='gk-sampling-demo-v1';
-function lsLoad(){try{const j=JSON.parse(localStorage.getItem(LS));if(j&&j.programs)return j}catch(e){}return seed()}
-function lsSave(){try{localStorage.setItem(LS,JSON.stringify({programs:S.programs,dispatches:S.dispatches,users:S.users}))}catch(e){toast('Browser storage full — demo changes may not persist',true)}}
+const LS='gk-sampling-demo-v2';
+function lsLoad(){try{const j=JSON.parse(localStorage.getItem(LS));if(j&&j.programs&&j.designs)return j}catch(e){}return seed()}
+function lsSave(){try{localStorage.setItem(LS,JSON.stringify({programs:S.programs,dispatches:S.dispatches,designs:S.designs,users:S.users}))}catch(e){toast('Browser storage full — demo changes may not persist',true)}}
 
 /* ---------- data layer ---------- */
-const list=k=>k==='prog'?S.programs:k==='disp'?S.dispatches:S.users;
+const list=k=>k==='prog'?S.programs:k==='disp'?S.dispatches:k==='des'?S.designs:S.users;
 const api={
  async init(){
   if(DEMO){Object.assign(S,lsLoad());S.role='admin';S.email='demo@gopiknitts.org';return true}
@@ -255,6 +320,8 @@ const api={
   const [p,d]=await Promise.all([sb.from(T.prog).select('*').order('program_no',{ascending:false}),sb.from(T.disp).select('*').order('sent_on',{ascending:false})]);
   if(p.error)throw p.error;if(d.error)throw d.error;
   S.programs=p.data;S.dispatches=d.data;
+  const g=await sb.from(T.des).select('*');
+  if(g.error){S.designs=[];S.noLib=true}else{S.designs=g.data;S.noLib=false}
   if(S.role==='admin'){const u=await sb.from(T.users).select('*').order('email');S.users=u.data||[]}
  },
  async save(k,row){
@@ -274,11 +341,11 @@ const api={
  async remove(k,id){
   if(!DEMO){const {error}=await sb.from(T[k]).delete().eq('id',id);if(error)throw error}
   const L=list(k),i=L.findIndex(x=>x.id===id);if(i>=0)L.splice(i,1);
-  if(k==='prog')S.dispatches=S.dispatches.filter(d=>d.program_id!==id);
+  if(k==='prog'){S.dispatches=S.dispatches.filter(d=>d.program_id!==id);S.designs.forEach(d=>{if(d.program_id===id){d.program_id=null;d.link_type=null}})}
   if(DEMO)lsSave();
  },
- async upload(file){
-  const b=await compress(file);
+ async upload(file,max){
+  const b=await compress(file,max);
   if(DEMO)return await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(b)});
   const path=`${new Date().getFullYear()}/${uid()}.jpg`;
   const {error}=await sb.storage.from('sampling').upload(path,b,{contentType:'image/jpeg'});
@@ -286,8 +353,8 @@ const api={
   return sb.storage.from('sampling').getPublicUrl(path).data.publicUrl;
  }
 };
-function compress(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();
- im.onload=()=>{const k=Math.min(1,1400/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?res(b):rej(new Error('Could not read image')),'image/jpeg',.8)};
+function compress(file,max=1400){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();
+ im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?res(b):rej(new Error('Could not read image')),'image/jpeg',max>1500?.82:.8)};
  im.onerror=()=>rej(new Error('This image type is not supported'));im.src=u})}
 
 /* ---------- suggestions (autocomplete from history) ---------- */
@@ -299,6 +366,7 @@ function fillLists(){
  $('#dl-thr').innerHTML=opt(uniq(['Full','Plane','1 in 1 out','1 in 4 out',...bars.map(b=>b.threading)]));
  $('#dl-mill').innerHTML=opt(uniq([...CFG.MILLS,...S.dispatches.map(d=>d.mill)]));
  $('#dl-mach').innerHTML=opt(uniq(S.programs.map(p=>p.machine)));
+ $('#dl-des').innerHTML=opt(S.designs.filter(d=>!linked(d)).sort(byDesNo).map(d=>d.design_no));
 }
 
 /* ---------- the program card (what production sees) ---------- */
@@ -392,6 +460,7 @@ function vHome(){
   <div class="kpi"><b>${f(avg(millT))}<small class="sm mut"> days</small></b><span>Avg. mill turnaround (90 days)</span></div>
   <div class="kpi"><b>${recv.length?Math.round(onTime/recv.length*100)+'%':'—'}</b><span>Mill returns on time</span></div>
   <div class="kpi"><b>${devMonth}</b><span>Developed this month</span></div>
+  <div class="kpi"><b>${S.designs.length}</b><span>Designs in library${S.designs.filter(d=>!d.front_url||!d.back_url).length?` · ${S.designs.filter(d=>!d.front_url||!d.back_url).length} need photos`:''}</span></div>
  </div>
  <div class="panel"><h2>Needs attention</h2>
   ${alerts.length?alerts.map(a=>`<a class="alert" href="#p-${a.p.id}"><i class="dot" style="background:${a.c}"></i><div class="sp"><b>#${esc(a.p.program_no)} ${esc(a.p.name)}</b>${a.p.design_no?` <span class="mut sm">· ${esc(a.p.design_no)}</span>`:''}<div class="sm mut">${esc(a.t)}</div></div><span aria-hidden="true">›</span></a>`).join(''):'<p class="mut">Nothing overdue. Everything is moving.</p>'}
@@ -407,6 +476,7 @@ function itemHTML(p){
  if(st==='at_mill'){const d=dispOf(p.id).find(x=>!x.received_on);sub=`Design ${p.design_no} · at ${d.mill} since ${fd(d.sent_on)}`}
  if(st==='received'){const d=dispOf(p.id)[0];sub=`Design ${p.design_no} · back ${fd(d.received_on)}`}
  if(st==='dropped')sub=p.drop_reason||'Dropped';
+ const ns=desOf(p.id).filter(d=>d.link_type==='secondary').length;if(ns)sub+=` · +${ns} more design${ns>1?'s':''}`;
  return `<a class="item" href="#p-${p.id}"><span class="no">${esc(p.program_no)}</span><div><div class="t">${esc(p.name)}</div><div class="sm mut">${esc(sub)}</div></div>${pill(st)}</a>`;
 }
 function vList(){
@@ -417,7 +487,7 @@ function vList(){
 function listBody(){
  const q=S.q.trim().toLowerCase();
  const all=S.programs.slice().sort((a,b)=>b.program_no-a.program_no);
- const match=p=>!q||[p.program_no,p.name,p.design_no,p.machine,p.purpose,...(p.bars||[]).map(b=>b.yarn)].some(v=>String(v??'').toLowerCase().includes(q));
+ const match=p=>!q||[p.program_no,p.name,p.design_no,p.machine,p.purpose,...desOf(p.id).map(d=>d.design_no),...(p.bars||[]).map(b=>b.yarn)].some(v=>String(v??'').toLowerCase().includes(q));
  const rows=all.filter(p=>match(p)&&(S.filter==='all'||stageOf(p)===S.filter));
  const c=k=>all.filter(p=>match(p)&&(k==='all'||stageOf(p)===k)).length;
  return `<div class="chips" style="margin-top:10px">${['all',...Object.keys(STAGES)].map(k=>`<button class="chip ${S.filter===k?'on':''}" data-f="${k}">${k==='all'?'All':STAGES[k].label} · ${c(k)}</button>`).join('')}</div>
@@ -448,6 +518,7 @@ function vDetail(id){
  <div class="row" style="margin-top:6px"><h1>#${esc(p.program_no)} ${esc(p.name)}</h1>${pill(st)}</div>
  ${p.design_no?`<p style="margin:6px 0 0">Design no. <b class="dno">${esc(p.design_no)}</b>${p.final_gsm?` <span class="mut">· ${esc(p.final_gsm)} GSM</span>`:''}</p>`:''}
  <div class="row" style="margin-top:14px">${acts.join('')}</div>
+ ${progDesignsPanel(p)}
  <div class="cardwrap">${cardHTML(p)}</div>
  ${imgs(p.ref_images,'Pattern / reference photos')}
  ${p.recipe_notes?`<div class="panel"><h3>Recipe notes</h3><p style="white-space:pre-wrap;margin:6px 0 0">${esc(p.recipe_notes)}</p></div>`:''}
@@ -568,20 +639,30 @@ function bindForm(id){
 function actSend(p){modal('Send to production',`<p class="mut" style="margin:0">Marks #${esc(p.program_no)} as given to production. Share the card to the sampling group after this.</p>${fld('sent_on','Date given',today(),'date','required')}`,
  {submit:'Mark as sent',onSubmit:async v=>{await api.save('prog',{id:p.id,status:'in_dev',sent_on:v.sent_on||today()});toast('Marked as in development')}})}
 function actAlloc(p){
- FIMG=[...(p.fabric_images||[])];
- modal(p.design_no?'Edit recipe':'Allocate design number',`
- ${fld('design_no','Design no.',p.design_no||'','text','required placeholder="e.g. GK-4104"')}
+ FIMG=[...(p.fabric_images||[])];SLOT={};
+ const pd=primaryOf(p.id);
+ modal(pd?'Edit recipe':'Allocate design number',`
+ ${pd?`<p style="margin:0">Primary design <a href="#d-${pd.id}"><b>${esc(pd.design_no)}</b></a> <span class="mut sm">· change links from the Designs panel</span></p>`:fld('design_no','Design no.','','text','required list="dl-des" placeholder="e.g. 3162" autocomplete="off"')}
  <div class="grid">${fld('developed_on','Developed on',p.developed_on||today(),'date')}${fld('final_gsm','Final GSM',p.final_gsm??'','number','inputmode="decimal"')}${fld('final_cpc','Final CPC',p.final_cpc??'','number','step="0.01" inputmode="decimal"')}</div>
  <div><label for="f-recipe">Recipe notes (changes vs. program, machine settings, run-in)</label><textarea id="f-recipe" name="recipe_notes">${esc(p.recipe_notes||'')}</textarea></div>
+ ${pd?'':`<div><label>Recipe card photos <span class="mut">(optional now, can be added later in the Design library)</span></label><div class="two">${slotHTML('front','Front')}${slotHTML('back','Back')}</div></div>`}
  <div><label>Fabric photos</label><div class="thumbs" id="pimgs"></div><input type="file" id="pfile" accept="image/*" multiple style="margin-top:8px"></div>`,
- {submit:p.design_no?'Save':'Allocate',
-  onOpen:()=>{drawImgs();$('#pimgs').onclick=e=>{const i=e.target.dataset.rmimg;if(i!=null){FIMG.splice(+i,1);drawImgs()}};
+ {submit:pd?'Save':'Allocate',
+  onOpen:f=>{bindSlots(f);drawImgs();$('#pimgs').onclick=e=>{const i=e.target.dataset.rmimg;if(i!=null){FIMG.splice(+i,1);drawImgs()}};
    $('#pfile').onchange=async e=>{for(const file of e.target.files){try{toast('Uploading photo…');FIMG.push(await api.upload(file));drawImgs()}catch(err){toast(err.message,true)}}e.target.value=''}},
-  onSubmit:async v=>{const dn=v.design_no.trim();if(!dn){toast('Enter the design number',true);return false}
-   const clash=S.programs.find(x=>x.id!==p.id&&String(x.design_no||'').toLowerCase()===dn.toLowerCase());
-   if(clash){toast(`${dn} is already used by program #${clash.program_no}`,true);return false}
-   await api.save('prog',{id:p.id,status:p.status==='in_dev'?'developed':p.status,design_no:dn,developed_on:v.developed_on||today(),final_gsm:num(v.final_gsm),final_cpc:num(v.final_cpc),recipe_notes:v.recipe_notes.trim(),fabric_images:FIMG});
-   toast(`Design no. ${dn} allocated`)}})}
+  onSubmit:async v=>{
+   if(UPL){toast('Wait for the photo to finish uploading',true);return false}
+   const devOn=v.developed_on||today();
+   if(!pd){
+    const dn=(v.design_no||'').trim();if(!dn){toast('Enter the design number',true);return false}
+    let d=desByNo(dn);const other=linked(d);
+    if(other&&other.id!==p.id){toast(`${d.design_no} is already linked to program #${other.program_no}`,true);return false}
+    if(!d)d=await api.save('des',{design_no:dn,developed_on:devOn,front_url:SLOT.front||null,back_url:SLOT.back||null});
+    else if(SLOT.front||SLOT.back)d=await api.save('des',{id:d.id,...(SLOT.front?{front_url:SLOT.front}:{}),...(SLOT.back?{back_url:SLOT.back}:{})});
+    await linkDesign(d,p,'primary');
+   }
+   await api.save('prog',{id:p.id,developed_on:devOn,final_gsm:num(v.final_gsm),final_cpc:num(v.final_cpc),recipe_notes:v.recipe_notes.trim(),fabric_images:FIMG});
+   fillLists();toast(pd?'Recipe saved':`Design no. ${prog(p.id).design_no} allocated`)}})}
 function actMill(p){
  const devd=S.programs.filter(x=>['developed','received','at_mill'].includes(stageOf(x))).sort((a,b)=>b.program_no-a.program_no);
  if(!p&&!devd.length)return toast('No developed samples yet — allocate a design number first',true);
@@ -615,13 +696,111 @@ function actDel(p){modal('Delete program?',`<p style="margin:0">This permanently
  $('#mform [type=submit]').classList.add('danger');
 }
 function exportCSV(){
- const cols=['program_no','name','stage','design_no','machine','on_mach','cpc','gsm','final_gsm','fabric_mtrs','purpose','sent_on','developed_on','dev_days','last_mill','mill_sent','mill_received','yarns'];
+ const cols=['program_no','name','stage','design_no','machine','on_mach','cpc','gsm','final_gsm','fabric_mtrs','purpose','sent_on','developed_on','secondary_designs','dev_days','last_mill','mill_sent','mill_received','yarns'];
  const rows=S.programs.slice().sort((a,b)=>a.program_no-b.program_no).map(p=>{const d=dispOf(p.id)[0]||{};
-  return {...p,stage:STAGES[stageOf(p)].label,dev_days:p.sent_on&&p.developed_on?days(p.sent_on,p.developed_on):'',last_mill:d.mill||'',mill_sent:d.sent_on||'',mill_received:d.received_on||'',yarns:(p.bars||[]).map(b=>`${b.bar}: ${b.yarn||''}`).join(' | ')}});
+  return {...p,stage:STAGES[stageOf(p)].label,secondary_designs:desOf(p.id).filter(x=>x.link_type==='secondary').map(x=>x.design_no).join(' | '),dev_days:p.sent_on&&p.developed_on?days(p.sent_on,p.developed_on):'',last_mill:d.mill||'',mill_sent:d.sent_on||'',mill_received:d.received_on||'',yarns:(p.bars||[]).map(b=>`${b.bar}: ${b.yarn||''}`).join(' | ')}});
  const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;
  const csv=[cols.join(','),...rows.map(r=>cols.map(c=>q(r[c])).join(','))].join('\n');
  if(DEMO){modal('CSV export',`<p class="mut" style="margin:0">On the live site this downloads as a file. Preview:</p><textarea style="min-height:200px;font-size:12px">${esc(csv)}</textarea>`,{});return}
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=`sampling-programs-${today()}.csv`;document.body.append(a);a.click();a.remove();
+}
+
+/* ---------- design library views ---------- */
+function thumbs(d){const f=u=>u?`<img src="${esc(u)}" alt="" data-zoom loading="lazy">`:'<span>no photo</span>';return `<div class="dthumbs">${f(d.front_url)}${f(d.back_url)}</div>`}
+function progDesignsPanel(p){
+ const ds=desOf(p.id),E=canEdit();
+ if(!ds.length&&!E)return '';
+ const ns=ds.filter(d=>d.link_type==='secondary').length;
+ const hasPrim=!!primaryOf(p.id);
+ return `<div class="panel"><div class="row"><h3 style="margin:0">Designs from this program</h3><span class="sp"></span><span class="sm mut">${hasPrim?'1 primary':'No primary yet'}${ns?` · ${ns} secondary`:''}</span></div>
+ ${ds.map(d=>`<div class="dlink">${thumbs(d)}<div><a href="#d-${d.id}"><b>${esc(d.design_no)}</b></a> ${typePill(d.link_type)}<div class="sm mut">${esc(d.name||'')}${d.name?' · ':''}${!d.front_url||!d.back_url?'<span style="color:var(--warn)">'+(!d.front_url&&!d.back_url?'photos missing':!d.front_url?'front photo missing':'back photo missing')+'</span>':'front + back on file'}</div></div>
+  <div class="row"><a class="btn" href="#d-${d.id}">Open card</a>${E?(d.link_type==='primary'?`<button class="btn" data-da="mksec" data-id="${d.id}">Make secondary</button>`:`<button class="btn" data-da="mkprim" data-id="${d.id}">Make primary</button>`)+`<button class="btn ghost danger" data-da="unlink" data-id="${d.id}">Unlink</button>`:''}</div></div>`).join('')}
+ ${!ds.length?'<p class="mut sm" style="margin:8px 0 0">No design linked yet.</p>':''}
+ ${E?`<div class="linkform"><div><label for="lk-no">Link a design no.</label><input id="lk-no" list="dl-des" placeholder="Type or pick, e.g. 3160" autocomplete="off"></div>
+  <div><label for="lk-type">As</label><select id="lk-type"><option value="primary" ${hasPrim?'':'selected'}>Primary design</option><option value="secondary" ${hasPrim?'selected':''}>Secondary design</option></select></div>
+  <button class="btn pri" data-da="linkp" data-id="${p.id}">Link</button></div><p class="sm mut" style="margin:6px 0 0">A number not yet in the library is added to it automatically; add its card photos from its page.</p>`:''}
+ </div>`;
+}
+function vLib(){
+ return `<div class="row"><h1>Design library</h1><span class="sp"></span>${canEdit()&&!S.noLib?'<button class="btn pri" data-da="new">+ Add design</button>':''}</div>
+ ${S.noLib?'<div class="panel" style="background:var(--warnbg);border-color:#F3D9A8">The design library table is not set up yet. Run <b>designs.sql</b> once in the Supabase SQL Editor, then refresh.</div>':''}
+ <div style="margin-top:14px"><input id="dq" type="search" placeholder="Search design no., name, program no.… (Enter opens an exact match)" value="${esc(S.dq)}" aria-label="Search designs"></div>
+ <div id="dlst">${libBody()}</div>`;
+}
+function libBody(){
+ const q=S.dq.trim().toLowerCase();
+ const match=d=>{if(!q)return true;const p=linked(d);return [d.design_no,d.name,d.notes,p&&('#'+p.program_no),p&&String(p.program_no),p&&p.name].some(v=>String(v??'').toLowerCase().includes(q))};
+ const F={all:()=>true,linked:d=>!!linked(d),unlinked:d=>!linked(d),photos:d=>!d.front_url||!d.back_url};
+ const L={all:'All',linked:'Linked to a program',unlinked:'Not linked',photos:'Photos missing'};
+ const base=S.designs.filter(match),rows=base.filter(F[S.dfilter]).sort(byDesNo);
+ return `<div class="chips" style="margin-top:10px">${Object.keys(F).map(k=>`<button class="chip ${S.dfilter===k?'on':''}" data-df="${k}">${L[k]} · ${base.filter(F[k]).length}</button>`).join('')}</div>
+ ${rows.length?`<div class="dgrid">${rows.slice(0,300).map(d=>{const p=linked(d);return `<a class="dtile" href="#d-${d.id}"><div class="dimg">${d.front_url?`<img src="${esc(d.front_url)}" alt="" loading="lazy">`:'No front photo yet'}</div>
+  <div class="dmeta"><b>${esc(d.design_no)}</b>${d.name?`<span class="sm mut">${esc(d.name)}</span>`:''}<span class="sm">${p?`#${esc(p.program_no)} ${typePill(d.link_type)}`:'<span class="mut">Not linked</span>'}</span>${!d.back_url?'<span class="sm" style="color:var(--warn)">Back photo missing</span>':''}</div></a>`}).join('')}</div>${rows.length>300?'<p class="sm mut">Showing 300. Search to narrow down.</p>':''}`:`<div class="list"><div class="empty">${S.designs.length?'No designs match.':'No designs yet. Allocating a design no. to a program adds it here, or use + Add design.'}</div></div>`}`;
+}
+function vDesign(id){
+ const d=des(id);if(!d)return '<p>Design not found. <a href="#library">Back to the library</a></p>';
+ const p=linked(d),E=canEdit();
+ const face=(k,label)=>{const u=d[k+'_url'];return `<div class="face"><div class="row"><h3>${label}</h3><span class="sp"></span>${u?`<a class="sm" href="${esc(u)}" target="_blank" rel="noopener">Open full size</a>`:''}</div>
+  <div class="big" id="slot-${k}">${u?`<img src="${esc(u)}" alt="${label} of card ${esc(d.design_no)}" data-zoom>`:'No photo yet'}</div>
+  ${E?`<label class="btn" style="justify-content:center">${u?'Replace':'Add'} ${label.toLowerCase()} photo<input type="file" accept="image/*" hidden data-slotfile="${k}"></label>`:''}</div>`};
+ const sibs=p?desOf(p.id).filter(x=>x.id!==d.id):[];
+ return `<a href="#library" class="sm mut">‹ Design library</a>
+ <div class="row" style="margin-top:6px"><h1>Design ${esc(d.design_no)}</h1>${p?typePill(d.link_type):''}</div>
+ ${d.name||d.developed_on?`<p class="mut" style="margin:6px 0 0">${esc(d.name||'')}${d.name&&d.developed_on?' · ':''}${d.developed_on?'Developed '+fd(d.developed_on):''}</p>`:''}
+ ${E?`<div class="row" style="margin-top:14px"><button class="btn" data-da="edit" data-id="${d.id}">Edit details</button>${S.role==='admin'?`<button class="btn ghost danger" data-da="del" data-id="${d.id}">Delete design</button>`:''}</div>`:''}
+ <div class="two" style="margin-top:16px">${face('front','Front')}${face('back','Back')}</div>
+ ${d.notes?`<div class="panel"><h3>Notes</h3><p style="white-space:pre-wrap;margin:6px 0 0">${esc(d.notes)}</p></div>`:''}
+ <div class="panel"><h3>Sample program</h3>
+ ${p?`<div class="list" style="margin-top:8px">${itemHTML(p)}</div>
+  <p class="sm" style="margin:10px 0 0">This design is the <b>${d.link_type}</b> design of program #${esc(p.program_no)}.${sibs.length?` Other designs from it: ${sibs.map(x=>`<a href="#d-${x.id}">${esc(x.design_no)}</a> (${x.link_type})`).join(', ')}.`:''}</p>
+  <details class="pc"><summary>Show program card #${esc(p.program_no)}</summary><div class="cardwrap">${cardHTML(p)}</div></details>
+  ${E?`<div class="row" style="margin-top:12px"><a class="btn" href="#p-${p.id}">Open program</a>${d.link_type==='primary'?`<button class="btn" data-da="mksec" data-id="${d.id}">Make secondary</button>`:`<button class="btn" data-da="mkprim" data-id="${d.id}">Make primary</button>`}<button class="btn ghost danger" data-da="unlink" data-id="${d.id}">Unlink</button></div>`:`<p><a class="btn" href="#p-${p.id}">Open program</a></p>`}`
+ :`<p class="mut" style="margin:8px 0 0">Not linked to a sample program.</p>
+  ${E?`<div class="linkform"><div><label for="lp-prog">Program</label><select id="lp-prog"><option value="">Choose program…</option>${S.programs.slice().sort((a,b)=>b.program_no-a.program_no).map(x=>`<option value="${x.id}">#${esc(x.program_no)} ${esc(x.name)}${primaryOf(x.id)?' · has primary '+esc(primaryOf(x.id).design_no):''}</option>`).join('')}</select></div>
+  <div><label for="lp-type">As</label><select id="lp-type"><option value="primary">Primary design</option><option value="secondary">Secondary design</option></select></div>
+  <button class="btn pri" data-da="linkd" data-id="${d.id}">Link</button></div>`:''}`}
+ </div>`;
+}
+function bindDesign(id){const d=des(id);if(!d)return;bindSlots(document,async(k,url)=>{await api.save('des',{id:d.id,[k+'_url']:url});route()})}
+function desModal(d,pre){
+ SLOT={};d=d||{};
+ modal(d.id?`Edit design ${d.design_no}`:'Add design',`
+ <div class="grid">${fld('design_no','Design no.',d.design_no||'','text','required autocomplete="off" placeholder="e.g. 3160"')}${fld('developed_on','Developed on',d.developed_on||today(),'date')}</div>
+ ${fld('dname','Short description',d.name||'','text','placeholder="e.g. Powernet floral, 2-bar jacquard"')}
+ <div><label for="f-dnotes">Notes</label><textarea id="f-dnotes" name="dnotes">${esc(d.notes||'')}</textarea></div>
+ ${d.id?'':`<div><label>Recipe card photos</label><div class="two">${slotHTML('front','Front')}${slotHTML('back','Back')}</div></div>
+ <div class="grid"><div><label for="f-lkp">Link to sample program (optional)</label><select id="f-lkp" name="lkp"><option value="">Not linked</option>${S.programs.slice().sort((a,b)=>b.program_no-a.program_no).map(x=>`<option value="${x.id}" ${pre&&pre.id===x.id?'selected':''}>#${esc(x.program_no)} ${esc(x.name)}</option>`).join('')}</select></div>
+ <div><label for="f-lkt">As</label><select id="f-lkt" name="lkt"><option value="primary">Primary design</option><option value="secondary">Secondary design</option></select></div></div>`}`,
+ {submit:d.id?'Save':'Add to library',onOpen:f=>bindSlots(f),
+  onSubmit:async v=>{
+   if(UPL){toast('Wait for the photo to finish uploading',true);return false}
+   const dn=v.design_no.trim();if(!dn){toast('Enter the design number',true);return false}
+   const clash=desByNo(dn);if(clash&&clash.id!==d.id){toast(`Design ${dn} is already in the library`,true);return false}
+   const row={design_no:dn,developed_on:v.developed_on||null,name:v.dname.trim(),notes:v.dnotes.trim()};
+   let r;
+   if(d.id){r=await api.save('des',{id:d.id,...row});const p=linked(r);if(p&&r.link_type==='primary'&&p.design_no!==dn)await api.save('prog',{id:p.id,design_no:dn})}
+   else{r=await api.save('des',{...row,front_url:SLOT.front||null,back_url:SLOT.back||null});if(v.lkp)await linkDesign(r,prog(v.lkp),v.lkt)}
+   fillLists();toast(d.id?'Design saved':`Design ${dn} added`);if(!d.id){closeModal();location.hash='d-'+r.id;return false}}})
+}
+async function desAction(a,t){
+ const d=des(t.dataset.id);
+ try{
+  if(a==='new')return desModal(null);
+  if(a==='edit')return desModal(d);
+  if(a==='del'){modal(`Delete design ${d.design_no}?`,`<p style="margin:0">Removes it from the library${linked(d)?` and unlinks it from program #${linked(d).program_no}`:''}. Photos are not recoverable.</p>`,
+   {submit:'Delete',onSubmit:async()=>{if(linked(d))await unlinkDesign(d);await api.remove('des',d.id);fillLists();toast('Design deleted');location.hash='library'}});$('#mform [type=submit]').classList.add('danger');return}
+  if(a==='mkprim'){await linkDesign(d,linked(d),'primary');toast(`${d.design_no} is now the primary design`)}
+  if(a==='mksec'){await linkDesign(d,linked(d),'secondary');toast(`${d.design_no} is now a secondary design`)}
+  if(a==='unlink'){await unlinkDesign(d);toast(`${d.design_no} unlinked`)}
+  if(a==='linkp'){
+   const p=prog(t.dataset.id),no=$('#lk-no').value.trim(),type=$('#lk-type').value;if(!no)return toast('Type a design number',true);
+   let x=desByNo(no);const other=linked(x);
+   if(other&&other.id!==p.id)return toast(`${x.design_no} is already linked to program #${other.program_no}. Unlink it there first.`,true);
+   const created=!x;if(!x)x=await api.save('des',{design_no:no,developed_on:today()});
+   await linkDesign(x,p,type);toast(created?`${no} added to the library and linked as ${type}`:`${x.design_no} linked as ${type}`)}
+  if(a==='linkd'){const pid=$('#lp-prog').value;if(!pid)return toast('Choose a program',true);await linkDesign(d,prog(pid),$('#lp-type').value);toast(`Linked to #${prog(pid).program_no}`)}
+  fillLists();route();
+ }catch(e){toast(e.message||String(e),true)}
 }
 
 /* ---------- routing ---------- */
@@ -634,6 +813,8 @@ function route(){
  else if(h==='new'){app.innerHTML=vForm(null);bindForm(null)}
  else if(h==='programs')app.innerHTML=vList();
  else if(h==='mill')app.innerHTML=vMill();
+ else if(h==='library')app.innerHTML=vLib();
+ else if(h.startsWith('d-')){key='library';app.innerHTML=vDesign(h.slice(2));bindDesign(h.slice(2))}
  else if(h==='users')app.innerHTML=vUsers();
  else{key='home';app.innerHTML=vHome()}
  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.n===key));
@@ -641,13 +822,15 @@ function route(){
 window.addEventListener('hashchange',()=>{closeModal();route();window.scrollTo(0,0)});
 
 document.addEventListener('click',e=>{
- const t=e.target.closest('[data-a],[data-stage],[data-f],[data-m],[data-zoom],[data-del-user],#csv');if(!t)return;
+ const t=e.target.closest('[data-a],[data-da],[data-df],[data-stage],[data-f],[data-m],[data-zoom],[data-del-user],#csv');if(!t)return;
+ if(t.dataset.da)return desAction(t.dataset.da,t);
+ if(t.dataset.df){S.dfilter=t.dataset.df;$('#dlst').innerHTML=libBody();return}
  const h=location.hash.slice(1),p=h.startsWith('p-')?prog(h.slice(2)):null;
  if(t.dataset.stage){S.filter=t.dataset.stage;S.q='';return}
  if(t.dataset.f){S.filter=t.dataset.f;$('#lst').innerHTML=listBody();return}
  if(t.dataset.m){S.millTab=t.dataset.m;route();return}
  if(t.id==='csv')return exportCSV();
- if(t.dataset.zoom!=null)return modal('Photo',`<img src="${esc(t.src)}" alt="" style="width:100%;border-radius:8px">`,{});
+ if(t.dataset.zoom!=null)return modal('Photo',`<img src="${esc(t.src)}" alt="" style="width:100%;border-radius:8px"><a class="sm" href="${esc(t.src)}" target="_blank" rel="noopener">Open full size (pinch to zoom)</a>`,{});
  if(t.dataset.delUser){const u=S.users.find(x=>x.id===t.dataset.delUser);if(u)modal('Remove user?',`<p style="margin:0">${esc(u.email)} will lose access to Sampling Desk.</p>`,{submit:'Remove',onSubmit:async()=>{await api.remove('users',u.id);toast('Removed')}});return}
  const a=t.dataset.a;
  if(a==='newmill')return actMill(null);
@@ -659,7 +842,9 @@ document.addEventListener('click',e=>{
    restore:async x=>{try{await api.save('prog',{id:x.id,status:'draft',dropped_on:null,drop_reason:''});toast('Restored to draft');route()}catch(err){toast(err.message,true)}}
  })[a]?.(p);
 });
-document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;$('#lst').innerHTML=listBody()}});
+document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;$('#lst').innerHTML=listBody()}if(e.target.id==='dq'){S.dq=e.target.value;$('#dlst').innerHTML=libBody()}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='dq'){const d=desByNo(e.target.value);if(d)location.hash='d-'+d.id}
+ if(e.key==='Enter'&&e.target.id==='lk-no'){e.preventDefault();$('[data-da=linkp]')?.click()}});
 document.addEventListener('submit',async e=>{
  if(e.target.id!=='uform')return;e.preventDefault();
  const f=e.target,email=f.email.value.trim().toLowerCase();
