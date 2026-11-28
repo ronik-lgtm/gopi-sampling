@@ -199,6 +199,17 @@ details.pc summary{cursor:pointer;color:var(--brand);font-weight:500;margin-top:
 .spinner{width:46px;height:46px;border:5px solid #EEDADD;border-top-color:var(--brand);border-radius:50%;animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .catgrid{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:16px;align-items:start;margin-top:10px}
+/* bulk card upload */
+.bpair{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px}
+.bpair.ok{border-color:#BFE3CF}.bpair.err{border-color:#F2C4C8}
+.bimgs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bimg{position:relative;aspect-ratio:3/4;border-radius:8px;overflow:hidden;background:#F3F3F4;display:grid;place-items:center;color:var(--mut);font-size:12px;text-align:center}
+.bimg img{width:100%;height:100%;object-fit:cover;cursor:zoom-in}
+.bimg .tag{position:absolute;left:6px;top:6px;background:rgba(31,31,31,.78);color:#fff;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px}
+.bimg .x{position:absolute;right:4px;top:4px;width:32px;height:32px;border-radius:50%;border:0;background:rgba(255,255,255,.92);color:var(--bad);font-size:18px;cursor:pointer;display:grid;place-items:center}
+.bctl input{font-size:18px;padding:12px 14px}
+.bnum{font-size:12px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+@media(max-width:720px){.bpair{grid-template-columns:1fr}}
 @media(max-width:720px){
  .catgrid{grid-template-columns:1fr}
  .ptiles{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -781,7 +792,7 @@ function progDesignsPanel(p){
  </div>`;
 }
 function vLib(){
- return `<div class="row"><h1>Design library</h1><span class="sp"></span>${canEdit()&&!S.noLib?'<button class="btn pri" data-da="new">+ Add design</button>':''}</div>
+ return `<div class="row"><h1>Design library</h1><span class="sp"></span>${canEdit()&&!S.noLib?'<a class="btn" href="#bulk">Bulk upload card photos</a><button class="btn pri" data-da="new">+ Add design</button>':''}</div>
  ${S.noLib?'<div class="panel" style="background:var(--warnbg);border-color:#F3D9A8">The design library table is not set up yet. Run <b>designs.sql</b> once in the Supabase SQL Editor, then refresh.</div>':''}
  <div style="margin-top:14px"><input id="dq" type="search" placeholder="Search design no., name, program no.… (Enter opens an exact match)" value="${esc(S.dq)}" aria-label="Search designs"></div>
  <div id="dlst">${libBody()}</div>`;
@@ -863,6 +874,74 @@ async function desAction(a,t){
   if(a==='linkd'){const pid=$('#lp-prog').value;if(!pid)return toast('Choose a program',true);await linkDesign(d,prog(pid),$('#lp-type').value);toast(`Linked to #${prog(pid).program_no}`)}
   fillLists();route();
  }catch(e){toast(e.message||String(e),true)}
+}
+
+/* ---------- bulk upload of recipe card photos ---------- */
+let BK=[],BKDONE=[];
+const bkPairs=()=>{const out=[];for(let i=0;i<BK.length;i+=2)out.push({i:i/2,f:BK[i],b:BK[i+1]||null});return out};
+function bkHint(p){
+ const no=(p.f.no||'').trim();if(!no)return {cls:'mut',t:'Type the design number written on the front.'};
+ if(bkPairs().filter(x=>(x.f.no||'').trim().toLowerCase()===no.toLowerCase()).length>1)return {cls:'late',t:'This number is typed twice in this batch.'};
+ const d=desByNo(no);
+ if(!d)return {cls:'mut',t:'New design. It will be added to the library.'};
+ return {cls:(d.front_url||d.back_url)?'warn':'mut',t:`Already in the library${(d.front_url||d.back_url)?'. Its card photos will be replaced.':'. Photos will be added to it.'}`};
+}
+function vBulk(){
+ if(!canEdit())return '<p>You have view-only access.</p>';
+ if(S.noLib)return '<p>The design library is not set up yet.</p>';
+ const ps=bkPairs(),ready=ps.filter(p=>(p.f.no||'').trim()).length;
+ return `<div class="narrow" style="padding-bottom:${BK.length?110:0}px"><a class="back" href="#library">‹ Design library</a>
+ <h1>Bulk upload card photos</h1>
+ <p class="mut" style="margin:4px 0 0">Take the photos in order: <b>front, back, front, back…</b> Then choose them all here and type each design number once.</p>
+ ${BKDONE.length?`<div class="panel" style="background:var(--okbg);border-color:#BFE3CF">Saved ${BKDONE.length} design${BKDONE.length>1?'s':''}: ${BKDONE.map(x=>`<a href="#d-${x.id}">${esc(x.no)}</a>`).join(', ')} <button class="btn ghost" data-bk="clrdone" style="min-height:0;padding:2px 6px">Hide</button></div>`:''}
+ <label class="pick" for="bk-in" style="min-height:120px">${BK.length?'+ Add more photos':'Tap here to choose photos'}<br><span class="sm mut" style="font-weight:400">They are sorted by the time they were taken</span></label>
+ <input type="file" id="bk-in" accept="image/*" multiple hidden>
+ ${BK.length?`<p class="sm mut" style="margin:12px 0 0">${BK.length} photos · ${ps.length} design${ps.length>1?'s':''}${BK.length%2?' · the last design has no back photo':''}. Tap a photo to see it bigger. If a photo is in the wrong place, remove it with ✕ and the rest re-pair.</p>`:''}
+ <div id="bk-list">${ps.map(p=>{const h=bkHint(p);return `<div class="bpair" id="bp-${p.f.id}">
+  <div class="bimgs">${[['Front',p.f,2*p.i],['Back',p.b,2*p.i+1]].map(([lab,x,idx])=>x?`<div class="bimg"><img src="${x.url}" alt="${lab}" data-zoom><span class="tag">${lab}</span><button class="x" data-bk="rm" data-i="${idx}" aria-label="Remove this photo">✕</button></div>`:`<div class="bimg">No back photo</div>`).join('')}</div>
+  <div class="bctl"><div class="bnum">Design ${p.i+1}</div><label for="bn-${p.f.id}" style="margin-top:6px">Design no.</label>
+   <input id="bn-${p.f.id}" data-bkno="${p.f.id}" value="${esc(p.f.no||'')}" list="dl-bkdes" autocomplete="off" autocapitalize="characters" placeholder="e.g. 3160">
+   <div class="hint ${h.cls}" id="bh-${p.f.id}" style="${h.cls==='warn'?'color:var(--warn)':''}">${esc(h.t)}</div>
+   ${p.b?`<button class="btn" style="margin-top:10px" data-bk="swap" data-i="${p.i}">Swap front and back</button>`:''}</div></div>`}).join('')}</div>
+ ${BK.length?`<div class="sticky-bottom"><button class="btn ok big" data-bk="save" ${ready?'':'disabled'}>${ready?`Save ${ready} design${ready>1?'s':''}`:'Type the design numbers'}</button></div>`:''}
+ <datalist id="dl-bkdes">${S.designs.slice().sort(byDesNo).map(d=>`<option value="${esc(d.design_no)}">`).join('')}</datalist></div>`;
+}
+function bindBulk(){
+ const inp=$('#bk-in');if(!inp)return;
+ inp.onchange=()=>{const fs=[...inp.files].sort((a,b)=>a.lastModified-b.lastModified);
+  fs.forEach(f=>BK.push({id:uid(),file:f,url:URL.createObjectURL(f),no:''}));inp.value='';route()};
+}
+function bkRefreshBtn(){const ready=bkPairs().filter(p=>(p.f.no||'').trim()).length,b=document.querySelector('[data-bk=save]');if(b){b.disabled=!ready;b.textContent=ready?`Save ${ready} design${ready>1?'s':''}`:'Type the design numbers'}}
+async function bulkAction(a,t){
+ if(a==='clrdone'){BKDONE=[];return route()}
+ if(a==='swap'){const i=+t.dataset.i,f=BK[2*i],b=BK[2*i+1];if(!b)return;b.no=f.no;f.no='';BK[2*i]=b;BK[2*i+1]=f;return route()}
+ if(a==='rm'){const idx=+t.dataset.i,x=BK[idx];
+  const r=await ask('Remove this photo?',`<img src="${x.url}" alt="" style="width:100%;max-height:50vh;object-fit:contain;border-radius:8px"><p class="sm mut" style="margin:8px 0 0">The photos after it will move up and re-pair. Check the design numbers after.</p>`,[{k:'y',t:'Yes, remove',cls:'danger'},{k:'n',t:'Cancel'}]);
+  if(r!=='y')return;
+  if(idx%2===0&&BK[idx+1]&&!BK[idx+1].no)BK[idx+1].no=x.no;
+  URL.revokeObjectURL(x.url);BK.splice(idx,1);
+  for(let k=idx;k<BK.length;k++)if(k%2===1)BK[k].no='';   /* backs carry no number */
+  return route()}
+ if(a==='save'){
+  const ps=bkPairs().filter(p=>(p.f.no||'').trim());
+  const seen={};for(const p of ps){const k=p.f.no.trim().toLowerCase();if(seen[k])return toast(`Design ${p.f.no.trim()} is typed twice. Fix it first.`,true);seen[k]=1}
+  let done=0,fails=[];
+  for(let k=0;k<ps.length;k++){const p=ps[k],no=p.f.no.trim();
+   busy(true,`Saving design ${k+1} of ${ps.length} (${no})…`);
+   try{
+    const fu=await api.upload(p.f.file,2000),bu=p.b?await api.upload(p.b.file,2000):null;
+    let d=desByNo(no);
+    if(d)d=await api.save('des',{id:d.id,front_url:fu,...(bu?{back_url:bu}:{})});
+    else d=await api.save('des',{design_no:no,front_url:fu,back_url:bu});
+    BKDONE.push({id:d.id,no:d.design_no});done++;
+    [p.f,p.b].forEach(x=>{if(!x)return;URL.revokeObjectURL(x.url);x.gone=true});
+   }catch(e){fails.push(no)}
+  }
+  BK=BK.filter(x=>!x.gone);
+  busy(false);fillLists();
+  if(fails.length)toast(`Saved ${done}. Could not save: ${fails.join(', ')}. Check the internet and tap Save again.`,true);
+  else toast(`Saved ${done} design${done>1?'s':''} ✓`);
+  window.scrollTo(0,0);return route()}
 }
 
 /* ---------- catalog maker ---------- */
@@ -1117,6 +1196,7 @@ function route(){
  else if(h==='mill')app.innerHTML=vMill();
  else if(h==='library')app.innerHTML=vLib();
  else if(h==='catalogs')app.innerHTML=vCatalogs();
+ else if(h==='bulk'){key='library';app.innerHTML=vBulk();bindBulk()}
  else if(h.startsWith('cadd-')){key='catalogs';app.innerHTML=vCatAdd(h.slice(5));bindCatAdd()}
  else if(h.startsWith('cpick-')){key='catalogs';if(S.pickFor!==h){S.pickSel=new Set();S.cpq='';S.pickFor=h}app.innerHTML=vCatPick(h.slice(6))}
  else if(h.startsWith('cpdf-')){key='catalogs';app.innerHTML=vCatPdf(h.slice(5))}
@@ -1130,7 +1210,8 @@ window.addEventListener('hashchange',()=>{closeModal();route();window.scrollTo(0
 
 document.addEventListener('click',e=>{
  const ch=e.target.closest('.choice');if(ch){document.querySelectorAll('.choice').forEach(x=>{x.classList.toggle('on',x===ch);x.querySelector('input').checked=x===ch})}
- const t=e.target.closest('[data-a],[data-ca],[data-da],[data-df],[data-stage],[data-f],[data-m],[data-zoom],[data-del-user],#csv');if(!t)return;
+ const t=e.target.closest('[data-a],[data-bk],[data-ca],[data-da],[data-df],[data-stage],[data-f],[data-m],[data-zoom],[data-del-user],#csv');if(!t)return;
+ if(t.dataset.bk){if(t.disabled)return;return bulkAction(t.dataset.bk,t)}
  if(t.dataset.ca){if(t.tagName==='BUTTON'&&t.disabled)return;return catAction(t.dataset.ca,t)}
  if(t.dataset.da)return desAction(t.dataset.da,t);
  if(t.dataset.df){S.dfilter=t.dataset.df;$('#dlst').innerHTML=libBody();return}
@@ -1151,7 +1232,7 @@ document.addEventListener('click',e=>{
    restore:async x=>{try{await api.save('prog',{id:x.id,status:'draft',dropped_on:null,drop_reason:''});toast('Restored to draft');route()}catch(err){toast(err.message,true)}}
  })[a]?.(p);
 });
-document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;$('#lst').innerHTML=listBody()}if(e.target.id==='dq'){S.dq=e.target.value;$('#dlst').innerHTML=libBody()}if(e.target.id==='cpq'){S.cpq=e.target.value;$('#cpgrid').innerHTML=pickBody(location.hash.slice(7))}});
+document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;$('#lst').innerHTML=listBody()}if(e.target.id==='dq'){S.dq=e.target.value;$('#dlst').innerHTML=libBody()}if(e.target.dataset&&e.target.dataset.bkno){const x=BK.find(y=>y.id===e.target.dataset.bkno);if(x){x.no=e.target.value;const p=bkPairs().find(q=>q.f.id===x.id),h=bkHint(p),el=$('#bh-'+x.id);el.textContent=h.t;el.className='hint '+h.cls;el.style.color=h.cls==='warn'?'var(--warn)':'';bkRefreshBtn()}}if(e.target.id==='cpq'){S.cpq=e.target.value;$('#cpgrid').innerHTML=pickBody(location.hash.slice(7))}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='dq'){const d=desByNo(e.target.value);if(d)location.hash='d-'+d.id}
  if(e.key==='Enter'&&e.target.id==='lk-no'){e.preventDefault();$('[data-da=linkp]')?.click()}});
 document.addEventListener('submit',async e=>{
@@ -1185,7 +1266,7 @@ async function boot(){
   const o=$('#out');if(o)o.onclick=async()=>{await sb.auth.signOut();location.hash='';location.reload()};
   const r=$('#reset');if(r)r.onclick=()=>{try{localStorage.removeItem(LS)}catch(e){}Object.assign(S,seed());route();toast('Demo data reset')};
   fillLists();route();
-  if(!DEMO)setInterval(async()=>{if(!$('#modal').hidden||!$('#busy').hidden||/^#(edit|new|cadd|cpick|cpdf)/.test(location.hash))return;try{await api.loadAll();fillLists();route()}catch(e){}},120000);
+  if(!DEMO)setInterval(async()=>{if(!$('#modal').hidden||!$('#busy').hidden||/^#(edit|new|cadd|cpick|cpdf|bulk)/.test(location.hash))return;try{await api.loadAll();fillLists();route()}catch(e){}},120000);
  }catch(e){$('#app').innerHTML=`<div class="panel"><h2>Could not start</h2><p>${esc(e.message||e)}</p></div>`}
 }
 boot();
