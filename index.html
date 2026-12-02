@@ -199,6 +199,13 @@ details.pc summary{cursor:pointer;color:var(--brand);font-weight:500;margin-top:
 .spinner{width:46px;height:46px;border:5px solid #EEDADD;border-top-color:var(--brand);border-radius:50%;animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .catgrid{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:16px;align-items:start;margin-top:10px}
+.rtab td,.rtab th{padding:7px 8px}
+.rtab input{padding:6px 7px;font-size:14px}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:4px 16px;margin-top:8px}
+.rgrid div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #F0F0F1;padding:6px 0}
+.rgrid span{color:var(--mut)}.rgrid b{font-weight:600;font-variant-numeric:tabular-nums}
+.doubt{background:var(--warnbg);color:#6B4200;border:1px solid #F3D9A8;border-radius:8px;padding:8px 12px;font-size:13px}
+.doubt li{margin:2px 0}
 /* bulk card upload */
 .bpair{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px}
 .bpair.ok{border-color:#BFE3CF}.bpair.err{border-color:#F2C4C8}
@@ -389,7 +396,7 @@ const api={
   if(p.error)throw p.error;if(d.error)throw d.error;
   S.programs=p.data;S.dispatches=d.data;
   const g=await sb.from(T.des).select('*');
-  if(g.error){S.designs=[];S.noLib=true}else{S.designs=g.data;S.noLib=false}
+  if(g.error){S.designs=[];S.noLib=true}else{S.designs=g.data;S.noLib=false;S.noRecipe=g.data.length>0&&!('recipe' in g.data[0])}
   const [c,ci]=await Promise.all([sb.from(T.cat).select('*').order('created_at',{ascending:false}),sb.from(T.citem).select('*').order('position')]);
   if(c.error||ci.error){S.catalogs=[];S.citems=[];S.noCat=true}else{S.catalogs=c.data;S.citems=ci.data;S.noCat=false}
   if(S.role==='admin'){const u=await sb.from(T.users).select('*').order('email');S.users=u.data||[]}
@@ -802,8 +809,8 @@ function vLib(){
 function libBody(){
  const q=S.dq.trim().toLowerCase();
  const match=d=>{if(!q)return true;const p=linked(d);return [d.design_no,d.name,d.notes,d.gsm!=null?'gsm '+fnum(d.gsm):'',p&&('#'+p.program_no),p&&String(p.program_no),p&&p.name].some(v=>String(v??'').toLowerCase().includes(q))};
- const F={all:()=>true,linked:d=>!!linked(d),unlinked:d=>!linked(d),photos:d=>!d.front_url||!d.back_url};
- const L={all:'All',linked:'Linked to a program',unlinked:'Not linked',photos:'Photos missing'};
+ const F={all:()=>true,linked:d=>!!linked(d),unlinked:d=>!linked(d),photos:d=>!d.front_url||!d.back_url,recipe:d=>!d.recipe||!d.recipe_checked};
+ const L={all:'All',linked:'Linked to a program',unlinked:'Not linked',photos:'Photos missing',recipe:'Recipe not checked'};
  const base=S.designs.filter(match),rows=base.filter(F[S.dfilter]).sort(byDesNo);
  return `<div class="chips" style="margin-top:10px">${Object.keys(F).map(k=>`<button class="chip ${S.dfilter===k?'on':''}" data-df="${k}">${L[k]} · ${base.filter(F[k]).length}</button>`).join('')}</div>
  ${rows.length?`<div class="dgrid">${rows.slice(0,300).map(d=>{const p=linked(d);return `<a class="dtile" href="#d-${d.id}"><div class="dimg">${d.front_url?`<img src="${esc(d.front_url)}" alt="" loading="lazy">`:'No front photo yet'}</div>
@@ -822,6 +829,7 @@ function vDesign(id){
  ${E?`<div class="row" style="margin-top:14px"><button class="btn" data-da="edit" data-id="${d.id}">Edit details</button>${S.role==='admin'?`<button class="btn ghost danger" data-da="del" data-id="${d.id}">Delete design</button>`:''}</div>`:''}
  <div class="two" style="margin-top:16px">${face('front','Front')}${face('back','Back')}</div>
  ${d.notes?`<div class="panel"><h3>Notes</h3><p style="white-space:pre-wrap;margin:6px 0 0">${esc(d.notes)}</p></div>`:''}
+ ${recipePanel(d)}
  ${desCatPanel(d)}
  <div class="panel"><h3>Sample program</h3>
  ${p?`<div class="list" style="margin-top:8px">${itemHTML(p)}</div>
@@ -878,8 +886,73 @@ async function desAction(a,t){
  }catch(e){toast(e.message||String(e),true)}
 }
 
+/* ---------- recipe read by AI ---------- */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function demoRecipe(d){return {design_no:d.design_no,quality:d.name||'Powernet',cpc:24,gsm:150,onmc:105,roll:100,chadti:null,machine:'F1 / M-08',gauge:28,
+ bars:[{bar:'L1',yarn:'150/144+70 lycra',denier:150,tar:63,tension:1600,threading:'1 in 1 out',disc:'1-0/1-2',beams:5},{bar:'L2',yarn:'150/144 Roto FD',denier:150,tar:118,tension:2400,threading:'1 in 4 out',disc:'00-77',beams:5},{bar:'L3',yarn:'50/24 SD',denier:50,tar:588,tension:1300,threading:'Plain',disc:'01-10',beams:5}],
+ notes:'Demo reading',notes_en:'Demo reading',doubts:['L2 tension could be 2400 or 2100 (demo)']}}
+async function aiRead(d){
+ if(!d.back_url&&!d.front_url)throw new Error('Add the back photo of the card first.');
+ if(DEMO){await sleep(900);return demoRecipe(d)}
+ const {data:{session}}=await sb.auth.getSession();
+ if(!session)throw new Error('Please sign in again.');
+ const r=await fetch('/api/read-card',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+session.access_token},body:JSON.stringify({back:d.back_url||null,front:d.front_url||null,design_no:d.design_no})});
+ let j={};try{j=await r.json()}catch(e){}
+ if(!r.ok)throw new Error(j.error||(r.status===404?'The card reader is not installed yet (api/read-card.js is missing on GitHub).':'The AI could not read this card.'));
+ return j.recipe;
+}
+async function aiReadAndStore(d){const rec=await aiRead(d);return await api.save('des',{id:d.id,recipe:rec,recipe_checked:false,recipe_read_at:new Date().toISOString()})}
+const RF=[['quality','Quality'],['cpc','CPC'],['gsm','GSM'],['onmc','On machine (")'],['roll','Roll width (")'],['chadti','Chadti (m/kg)'],['machine','Machine'],['gauge','Gauge (E)']];
+const rv=v=>v==null||v===''?'—':esc(v);
+function recipePanel(d){
+ const r=d.recipe,E=canEdit(),photo=d.back_url||d.front_url;
+ if(S.noRecipe)return '';
+ const head=`<div class="row"><h3 style="margin:0">Recipe</h3>${r?(d.recipe_checked?'<span class="pill" style="--c:var(--ok)">Checked</span>':'<span class="pill" style="--c:var(--warn)">Read by AI · not checked yet</span>'):''}<span class="sp"></span>
+  ${E&&r?`<button class="btn" data-rc="edit" data-id="${d.id}">${d.recipe_checked?'Edit':'Check &amp; correct'}</button>`:''}
+  ${E&&photo?`<button class="btn ${r?'ghost':'pri'}" data-rc="read" data-id="${d.id}">${r?'Read again with AI':'Read card with AI'}</button>`:''}</div>`;
+ if(!r)return `<div class="panel">${head}<p class="mut sm" style="margin:8px 0 0">${photo?'No typed recipe yet. The AI can read it from the card photo (about ₹2 per card); you check it before it counts.':'Add the back photo of the card, then the AI can read the recipe from it.'}</p></div>`;
+ const mismatch=r.design_no&&String(r.design_no).trim().toLowerCase()!==String(d.design_no).trim().toLowerCase();
+ return `<div class="panel">${head}
+ ${!d.recipe_checked&&((r.doubts||[]).length||mismatch)?`<div class="doubt" style="margin-top:10px"><b>The AI was unsure about:</b><ul style="margin:4px 0 0;padding-left:18px">${mismatch?`<li>Card shows design no. ${esc(r.design_no)}, not ${esc(d.design_no)}</li>`:''}${(r.doubts||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}
+ <div class="rgrid">${RF.map(([k,l])=>`<div><span>${l}</span><b>${rv(r[k])}</b></div>`).join('')}</div>
+ ${(r.bars||[]).length?`<div class="scroll" style="margin-top:12px"><table class="t rtab"><thead><tr><th>Bar</th><th>Yarn</th><th class="n">Den</th><th class="n">Tar</th><th class="n">Tension</th><th>Threading</th><th>Disc</th><th class="n">Beams</th></tr></thead><tbody>
+ ${r.bars.map(b=>`<tr><td><b>${esc(b.bar)}</b></td><td>${rv(b.yarn)}</td><td class="n">${rv(b.denier)}</td><td class="n">${rv(b.tar)}</td><td class="n">${rv(b.tension)}</td><td>${rv(b.threading)}</td><td>${rv(b.disc)}</td><td class="n">${rv(b.beams)}</td></tr>`).join('')}</tbody></table></div>`:''}
+ ${r.notes?`<p class="sm" style="margin:10px 0 0"><b>Notes:</b> ${esc(r.notes)}${r.notes_en&&r.notes_en!==r.notes?`<br><span class="mut">${esc(r.notes_en)}</span>`:''}</p>`:''}
+ </div>`;
+}
+function recipeModal(d){
+ const r=JSON.parse(JSON.stringify(d.recipe||{bars:[]}));
+ const bars=(r.bars||[]).slice();while(bars.length<4)bars.push({bar:'L'+(bars.length+1)});
+ const bf=(k,i,v,type='text')=>`<input name="b${k}_${i}" ${type==='number'?'type="number" step="any" inputmode="decimal"':''} value="${esc(v??'')}" aria-label="${k} ${i+1}">`;
+ modal(`Recipe · ${d.design_no}`,`
+ ${(d.back_url||d.front_url)?`<img src="${esc(d.back_url||d.front_url)}" alt="Card" data-zoom style="width:100%;max-height:40vh;object-fit:contain;border-radius:8px;border:1px solid var(--line);background:#fff">`:''}
+ ${(r.doubts||[]).length&&!d.recipe_checked?`<div class="doubt"><b>Check these first:</b><ul style="margin:4px 0 0;padding-left:18px">${r.doubts.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}
+ <div class="grid">${RF.map(([k,l])=>fld('r_'+k,l,r[k]??'',['quality','machine'].includes(k)?'text':'number',['quality','machine'].includes(k)?'':'step="any" inputmode="decimal"')).join('')}</div>
+ <div class="scroll"><table class="t rtab"><thead><tr><th>Bar</th><th>Yarn</th><th>Den</th><th>Tar</th><th>Tension</th><th>Threading</th><th>Disc</th><th>Beams</th></tr></thead><tbody>
+ ${bars.map((b,i)=>`<tr><td style="min-width:54px">${bf('bar',i,b.bar)}</td><td style="min-width:150px">${bf('yarn',i,b.yarn)}</td><td style="min-width:70px">${bf('denier',i,b.denier,'number')}</td><td style="min-width:70px">${bf('tar',i,b.tar,'number')}</td><td style="min-width:80px">${bf('tension',i,b.tension,'number')}</td><td style="min-width:120px">${bf('threading',i,b.threading)}</td><td style="min-width:90px">${bf('disc',i,b.disc)}</td><td style="min-width:60px">${bf('beams',i,b.beams,'number')}</td></tr>`).join('')}
+ </tbody></table></div>
+ <div><label for="f-r_notes">Notes</label><textarea id="f-r_notes" name="r_notes">${esc(r.notes||'')}</textarea></div>`,
+ {submit:'Save as checked',onSubmit:async v=>{
+   const out={...r};RF.forEach(([k])=>{const x=v['r_'+k];out[k]=['quality','machine'].includes(k)?(x.trim()||null):num(x)});
+   out.notes=v.r_notes.trim()||null;
+   out.bars=bars.map((_,i)=>({bar:(v['bbar_'+i]||'').trim()||'L'+(i+1),yarn:(v['byarn_'+i]||'').trim()||null,denier:num(v['bdenier_'+i]),tar:num(v['btar_'+i]),tension:num(v['btension_'+i]),threading:(v['bthreading_'+i]||'').trim()||null,disc:(v['bdisc_'+i]||'').trim()||null,beams:num(v['bbeams_'+i])})).filter(b=>b.yarn||b.tar||b.tension||b.disc||b.threading);
+   out.doubts=[];
+   const patch={id:d.id,recipe:out,recipe_checked:true};if(!d.gsm&&out.gsm)patch.gsm=out.gsm;
+   await api.save('des',patch);toast('Recipe saved as checked')}});
+ $('#mform').style.width='min(900px,100%)';
+}
+async function recipeAction(a,t){
+ const d=des(t.dataset.id);if(!d)return;
+ if(a==='edit')return recipeModal(d);
+ if(a==='read'){
+  if(d.recipe&&d.recipe_checked){const r=await ask('Read this card again?','<p style="margin:0">The checked recipe will be replaced by a new AI reading that needs checking again.</p>',[{k:'y',t:'Yes, read again',cls:'pri'},{k:'n',t:'Cancel'}]);if(r!=='y')return}
+  try{busy(true,'Reading the card with AI…');const nd=await aiReadAndStore(d);busy(false);toast('Card read. Please check it.');route();recipeModal(nd)}
+  catch(e){busy(false);toast(e.message||String(e),true)}
+ }
+}
+
 /* ---------- bulk upload of recipe card photos ---------- */
-let BK=[],BKDONE=[];
+let BK=[],BKDONE=[],BKAI=true;
 const bkPairs=()=>{const out=[];for(let i=0;i<BK.length;i+=2)out.push({i:i/2,f:BK[i],b:BK[i+1]||null});return out};
 function bkHint(p){
  const no=(p.f.no||'').trim();if(!no)return {cls:'mut',t:'Type the design number written on the front.'};
@@ -896,6 +969,7 @@ function vBulk(){
  <h1>Bulk upload card photos</h1>
  <p class="mut" style="margin:4px 0 0">Take the photos in order: <b>front, back, front, back…</b> Then choose them all here and type each design number once.</p>
  ${BKDONE.length?`<div class="panel" style="background:var(--okbg);border-color:#BFE3CF">Saved ${BKDONE.length} design${BKDONE.length>1?'s':''}: ${BKDONE.map(x=>`<a href="#d-${x.id}">${esc(x.no)}</a>`).join(', ')} <button class="btn ghost" data-bk="clrdone" style="min-height:0;padding:2px 6px">Hide</button></div>`:''}
+ ${BK.length?`<label class="row" style="margin-top:14px;font-size:14px;font-weight:500;color:var(--ink);gap:10px;cursor:pointer"><input type="checkbox" id="bk-ai" ${BKAI?'checked':''} style="width:22px;height:22px;flex:none"> Also read each recipe with AI after saving (about ₹2 per card). You check them later under “Recipe not checked”.</label>`:''}
  <label class="pick" for="bk-in" style="min-height:120px">${BK.length?'+ Add more photos':'Tap here to choose photos'}<br><span class="sm mut" style="font-weight:400">They are sorted by the time they were taken</span></label>
  <input type="file" id="bk-in" accept="image/*" multiple hidden>
  ${BK.length?`<p class="sm mut" style="margin:12px 0 0">${BK.length} photos · ${ps.length} design${ps.length>1?'s':''}${BK.length%2?' · the last design has no back photo':''}. Tap a photo to see it bigger. If a photo is in the wrong place, remove it with ✕ and the rest re-pair.</p>`:''}
@@ -927,7 +1001,7 @@ async function bulkAction(a,t){
  if(a==='save'){
   const ps=bkPairs().filter(p=>(p.f.no||'').trim());
   const seen={};for(const p of ps){const k=p.f.no.trim().toLowerCase();if(seen[k])return toast(`Design ${p.f.no.trim()} is typed twice. Fix it first.`,true);seen[k]=1}
-  let done=0,fails=[];
+  let done=0,fails=[],aiFails=[];BKAI=!!($('#bk-ai')&&$('#bk-ai').checked);
   for(let k=0;k<ps.length;k++){const p=ps[k],no=p.f.no.trim();
    busy(true,`Saving design ${k+1} of ${ps.length} (${no})…`);
    try{
@@ -936,13 +1010,15 @@ async function bulkAction(a,t){
     if(d)d=await api.save('des',{id:d.id,front_url:fu,...(bu?{back_url:bu}:{})});
     else d=await api.save('des',{design_no:no,front_url:fu,back_url:bu});
     BKDONE.push({id:d.id,no:d.design_no});done++;
+    if(BKAI&&!S.noRecipe){busy(true,`Reading card ${k+1} of ${ps.length} (${no}) with AI…`);try{await aiReadAndStore(d)}catch(e){aiFails.push(no+': '+(e.message||e))}}
     [p.f,p.b].forEach(x=>{if(!x)return;URL.revokeObjectURL(x.url);x.gone=true});
    }catch(e){fails.push(no)}
   }
   BK=BK.filter(x=>!x.gone);
   busy(false);fillLists();
   if(fails.length)toast(`Saved ${done}. Could not save: ${fails.join(', ')}. Check the internet and tap Save again.`,true);
-  else toast(`Saved ${done} design${done>1?'s':''} ✓`);
+  else if(aiFails.length)toast(`Saved ${done}. AI could not read ${aiFails.length}: ${aiFails[0]}`,true);
+  else toast(`Saved ${done} design${done>1?'s':''} ✓${BKAI?' · recipes read':''}`);
   window.scrollTo(0,0);return route()}
 }
 
@@ -1213,7 +1289,8 @@ window.addEventListener('hashchange',()=>{closeModal();route();window.scrollTo(0
 
 document.addEventListener('click',e=>{
  const ch=e.target.closest('.choice');if(ch){document.querySelectorAll('.choice').forEach(x=>{x.classList.toggle('on',x===ch);x.querySelector('input').checked=x===ch})}
- const t=e.target.closest('[data-a],[data-bk],[data-ca],[data-da],[data-df],[data-stage],[data-f],[data-m],[data-zoom],[data-del-user],#csv');if(!t)return;
+ const t=e.target.closest('[data-a],[data-rc],[data-bk],[data-ca],[data-da],[data-df],[data-stage],[data-f],[data-m],[data-zoom],[data-del-user],#csv');if(!t)return;
+ if(t.dataset.rc)return recipeAction(t.dataset.rc,t);
  if(t.dataset.bk){if(t.disabled)return;return bulkAction(t.dataset.bk,t)}
  if(t.dataset.ca){if(t.tagName==='BUTTON'&&t.disabled)return;return catAction(t.dataset.ca,t)}
  if(t.dataset.da)return desAction(t.dataset.da,t);
@@ -1235,6 +1312,7 @@ document.addEventListener('click',e=>{
    restore:async x=>{try{await api.save('prog',{id:x.id,status:'draft',dropped_on:null,drop_reason:''});toast('Restored to draft');route()}catch(err){toast(err.message,true)}}
  })[a]?.(p);
 });
+document.addEventListener('change',e=>{if(e.target.id==='bk-ai')BKAI=e.target.checked});
 document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;$('#lst').innerHTML=listBody()}if(e.target.id==='dq'){S.dq=e.target.value;$('#dlst').innerHTML=libBody()}if(e.target.dataset&&e.target.dataset.bkno){const x=BK.find(y=>y.id===e.target.dataset.bkno);if(x){x.no=e.target.value;const p=bkPairs().find(q=>q.f.id===x.id),h=bkHint(p),el=$('#bh-'+x.id);el.textContent=h.t;el.className='hint '+h.cls;el.style.color=h.cls==='warn'?'var(--warn)':'';bkRefreshBtn()}}if(e.target.id==='cpq'){S.cpq=e.target.value;$('#cpgrid').innerHTML=pickBody(location.hash.slice(7))}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='dq'){const d=desByNo(e.target.value);if(d)location.hash='d-'+d.id}
  if(e.key==='Enter'&&e.target.id==='lk-no'){e.preventDefault();$('[data-da=linkp]')?.click()}});
@@ -1272,7 +1350,7 @@ async function boot(){
   if(!DEMO)setInterval(async()=>{if(!$('#modal').hidden||!$('#busy').hidden||/^#(edit|new|cadd|cpick|cpdf|bulk|cost-(new|edit|dup|rep))/.test(location.hash))return;try{await api.loadAll();if(S.role==='admin'&&window.Costing)await Costing.load();fillLists();route()}catch(e){}},120000);
  }catch(e){$('#app').innerHTML=`<div class="panel"><h2>Could not start</h2><p>${esc(e.message||e)}</p></div>`}
 }
-window.GK={S,CFG,DEMO,esc,fd,today,toast,modal,closeModal,fld,canEdit,desByNo,get sb(){return sb}};
+window.GK={S,CFG,DEMO,esc,fd,today,toast,modal,closeModal,fld,canEdit,desByNo,aiReadAndStore,busy,get sb(){return sb}};
 boot();
 }
 </script>

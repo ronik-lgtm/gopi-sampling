@@ -139,8 +139,8 @@ function checks(i,o,{onmc,roll,gsm,cpc,gauge,machine}){
 }
 
 /* ================= DATA ================= */
-const CT={y:'costing_yarns',r:'costing_yarn_rates',c:'costing_sheets'};
-const CS={yarns:[],rates:[],sheets:[],missing:false,loaded:false,q:'',tab:'sheets',prefill:null};
+const CT={y:'costing_yarns',r:'costing_yarn_rates',c:'costing_sheets',f:'costing_folders'};
+const CS={yarns:[],rates:[],sheets:[],folders:[],noFolders:false,curFolder:null,newFolder:null,missing:false,loaded:false,q:'',tab:'sheets',prefill:null};
 const LSK='gk-costing-demo-v1';
 const G=()=>window.GK;
 const uid=()=>crypto.randomUUID?crypto.randomUUID():'id'+Date.now()+Math.random().toString(16).slice(2);
@@ -162,10 +162,12 @@ function demoSeed(){
       {bar:'L2',yarn:'80/72 Roto FD',tar:588,tension:2080,threading:'Plain',rate:165},
       {bar:'L3',yarn:'75/72 Roto',tar:22,tension:1600,threading:'',rate:152}]})
   ];
-  return {yarns:Y,rates,sheets:S};
+  const F=[{id:uid(),name:'Sportswear',created_at:new Date().toISOString()},{id:uid(),name:'Export quotes',created_at:new Date().toISOString()}];
+  S[0].folder_ids=[F[0].id];S[1].folder_ids=[F[0].id,F[1].id];
+  return {yarns:Y,rates,sheets:S,folders:F};
 }
-function lsLoad(){try{const j=JSON.parse(localStorage.getItem(LSK));if(j&&j.yarns)return j}catch(e){}return demoSeed()}
-function lsSave(){try{localStorage.setItem(LSK,JSON.stringify({yarns:CS.yarns,rates:CS.rates,sheets:CS.sheets}))}catch(e){}}
+function lsLoad(){try{const j=JSON.parse(localStorage.getItem(LSK));if(j&&j.yarns)return {folders:[],...j}}catch(e){}return demoSeed()}
+function lsSave(){try{localStorage.setItem(LSK,JSON.stringify({yarns:CS.yarns,rates:CS.rates,sheets:CS.sheets,folders:CS.folders}))}catch(e){}}
 const slim=r=>({production:r.production,pannaEq:r.pannaEq,chadti:r.chadti,rmc:r.rmc,conv:r.conv,selling:r.selling,quote:r.quote,discount:r.discount,monthly:r.monthly,shares:r.bars.map(b=>({bar:b.bar,yarn:b.yarn,share:b.share,rate:b.rate,cost:b.cost}))});
 
 const db={
@@ -174,10 +176,14 @@ const db={
     const sb=G().sb;
     const [y,r,c]=await Promise.all([sb.from(CT.y).select('*').order('name'),sb.from(CT.r).select('*').order('effective_on',{ascending:false}),sb.from(CT.c).select('*').order('costed_on',{ascending:false}).order('created_at',{ascending:false})]);
     if(y.error||r.error||c.error){CS.missing=true;CS.loaded=true;return}
-    CS.missing=false;CS.yarns=y.data;CS.rates=r.data;CS.sheets=c.data;CS.loaded=true;
+    CS.missing=false;CS.yarns=y.data;CS.rates=r.data;CS.sheets=c.data;
+    // folders are optional: if costing_folders.sql has not been run, everything else keeps working
+    const f=await sb.from(CT.f).select('*').order('name');
+    CS.noFolders=!!f.error||(c.data.length>0&&!('folder_ids' in c.data[0]));
+    CS.folders=f.error?[]:f.data;CS.loaded=true;
   },
   async save(k,row){
-    const L={y:CS.yarns,r:CS.rates,c:CS.sheets}[k];
+    const L={y:CS.yarns,r:CS.rates,c:CS.sheets,f:CS.folders}[k];
     if(G().DEMO){
       if(!row.id){row={...row,id:uid(),created_at:new Date().toISOString()};L.unshift(row)}
       else{const i=L.findIndex(x=>x.id===row.id);L[i]={...L[i],...row};row=L[i]}
@@ -192,7 +198,7 @@ const db={
   },
   async remove(k,id){
     if(!G().DEMO){const {error}=await G().sb.from(CT[k]).delete().eq('id',id);if(error)throw error}
-    const L={y:CS.yarns,r:CS.rates,c:CS.sheets}[k],i=L.findIndex(x=>x.id===id);if(i>=0)L.splice(i,1);
+    const L={y:CS.yarns,r:CS.rates,c:CS.sheets,f:CS.folders}[k],i=L.findIndex(x=>x.id===id);if(i>=0)L.splice(i,1);
     if(k==='y')CS.rates=CS.rates.filter(r=>r.yarn_id!==id);
     if(G().DEMO)lsSave();
   }
@@ -202,6 +208,15 @@ const yarnByName=n=>{const s=String(n||'').trim().toLowerCase();return s?CS.yarn
 const ratesOf=id=>CS.rates.filter(r=>r.yarn_id===id).sort((a,b)=>(b.effective_on||'').localeCompare(a.effective_on||'')||(b.created_at||'').localeCompare(a.created_at||''));
 const curRate=id=>ratesOf(id)[0]||null;
 const rateNow=name=>{const y=yarnByName(name);const r=y&&curRate(y.id);return r?Number(r.rate):null};
+const folderById=id=>CS.folders.find(f=>f.id===id);
+const foldersOf=s=>(s.folder_ids||[]).map(folderById).filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+const sheetsIn=fid=>CS.sheets.filter(s=>(s.folder_ids||[]).includes(fid));
+const sortedFolders=()=>CS.folders.slice().sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+async function setFolders(s,ids){
+  ids=[...new Set(ids)];const old=(s.folder_ids||[]).filter(folderById);
+  if(old.length===ids.length&&old.every(x=>ids.includes(x)))return;
+  await db.save('c',{id:s.id,folder_ids:ids});
+}
 function staleBars(s){return (s.inputs.bars||[]).filter(b=>{const r=rateNow(b.yarn);return r!=null&&N(b.rate)!=null&&Math.abs(r-N(b.rate))>0.001})}
 
 /* ================= FORMAT ================= */
@@ -238,6 +253,23 @@ const css=`
 .seg label:has(input:checked){background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.06)}
 .miss{font-size:13px;color:var(--mut);padding:8px 10px;background:#FAFAFA;border-radius:8px}
 .stale{--c:var(--warn)}
+.cfolds{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin-top:10px}
+.cfold{display:flex;align-items:center;gap:11px;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:13px 14px;text-decoration:none;color:var(--ink);transition:border-color .15s,transform .15s;font:inherit;text-align:left;cursor:pointer;min-height:62px}
+.cfold:hover{border-color:var(--brand);transform:translateY(-1px)}
+.cfold svg{flex:none;color:var(--brand)}
+.cfold>div{min-width:0}
+.cfold b{display:block;font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cfold.add{border-style:dashed;color:var(--mut);justify-content:center;background:transparent}
+.cfold.add:hover{color:var(--brand)}
+.fpills{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.fpills .pill{--c:var(--char)}
+.cpick{max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:8px}
+.cpick label{display:flex;gap:10px;align-items:center;padding:11px 12px;border-top:1px solid #F0F0F1;margin:0;cursor:pointer;font-weight:400;font-size:14px;color:var(--ink)}
+.cpick label:first-child{border-top:0}
+.cpick label[hidden]{display:none}
+.cpick input{width:18px;height:18px;flex:none;accent-color:var(--brand)}
+.cpick .sm{margin-left:auto;text-align:right}
+@media(max-width:600px){.cfolds{grid-template-columns:1fr 1fr}.cfold{padding:11px}}
 @media(max-width:900px){.cgrid{grid-template-columns:1fr}.cres{position:static}}
 @media(max-width:600px){.cbars .w-t{display:none}.cbars td.thr{display:none}}`;
 function injectCss(){if(document.getElementById('cost-css'))return;const s=document.createElement('style');s.id='cost-css';s.textContent=css;document.head.appendChild(s)}
@@ -249,16 +281,34 @@ function header(tab){
 }
 function setupPanel(){return `<div class="panel" style="background:var(--warnbg);border-color:#F3D9A8">The costing tables are not set up yet. Run <b>costing.sql</b> once in the Supabase SQL Editor, then refresh this page.</div>`}
 
+const FOLD=`<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path opacity=".85" d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/></svg>`;
+function foldersPanel(){
+  if(CS.noFolders)return `<div class="panel sm" style="background:var(--warnbg);border-color:#F3D9A8">Folders are not set up yet. Run <b>costing_folders.sql</b> once in the Supabase SQL Editor, then refresh this page.</div>`;
+  const fs=sortedFolders();
+  return `<div class="row" style="margin-top:20px"><h2>Folders</h2></div>
+  <div class="cfolds">${fs.map(f=>{const n=sheetsIn(f.id).length;return `<a class="cfold" href="#cost-f-${f.id}">${FOLD}<div><b>${esc(f.name)}</b><span class="sm mut">${n} costing${n===1?'':'s'}</span></div></a>`}).join('')}
+  <button type="button" class="cfold add" data-cx="fnew">+ New folder</button></div>
+  ${fs.length?'':'<p class="sm mut" style="margin:8px 0 0">Group costings your way: by customer, season or quality. One costing can sit in several folders.</p>'}`;
+}
 function vList(){
   if(CS.missing)return `<div class="row"><h1>Costing</h1></div>${setupPanel()}`;
-  return header('sheets')+`<div style="margin-top:14px"><input id="cq" type="search" placeholder="Search design no., quality, customer…" value="${esc(CS.q)}" aria-label="Search costings"></div><div id="clst">${listBody()}</div>`;
+  return header('sheets')+foldersPanel()+`<div class="row" style="margin-top:22px"><h2>All costings</h2></div><div style="margin-top:10px"><input id="cq" type="search" placeholder="Search design no., quality, customer…" value="${esc(CS.q)}" aria-label="Search costings"></div><div id="clst">${listBody()}</div>`;
+}
+function vFolder(id){
+  const f=folderById(id);if(!f)return '<p>Folder not found. <a href="#costing">Back</a></p>';
+  const n=sheetsIn(id).length;
+  return `<a href="#costing" class="sm mut">‹ Costing</a>
+  <div class="row" style="margin-top:6px"><span style="color:var(--brand);display:flex">${FOLD}</span><h1>${esc(f.name)}</h1><span class="mut">${n} costing${n===1?'':'s'}</span></div>
+  <div class="row" style="margin-top:14px"><button class="btn pri" data-cx="fadd" data-id="${f.id}">Add or remove costings</button><button class="btn" data-cx="fnewc" data-id="${f.id}">+ New costing here</button><button class="btn ghost" data-cx="fren" data-id="${f.id}">Rename</button><button class="btn ghost danger" data-cx="fdel" data-id="${f.id}">Delete folder</button></div>
+  ${n?`<div style="margin-top:14px"><input id="cq" type="search" placeholder="Search in this folder…" value="${esc(CS.q)}" aria-label="Search costings"></div>`:''}<div id="clst">${listBody()}</div>`;
 }
 function listBody(){
-  const q=CS.q.trim().toLowerCase();
-  const rows=CS.sheets.filter(s=>!q||[s.design_no,s.name,s.customer,s.notes].some(v=>String(v??'').toLowerCase().includes(q)));
-  if(!rows.length)return `<div class="list"><div class="empty">${CS.sheets.length?'No costings match.':'No costings yet. Tap + New costing and enter a recipe card.'}</div></div>`;
+  const q=CS.q.trim().toLowerCase(),fid=CS.curFolder;
+  const base=fid?sheetsIn(fid):CS.sheets;
+  const rows=base.filter(s=>!q||[s.design_no,s.name,s.customer,s.notes,...foldersOf(s).map(f=>f.name)].some(v=>String(v??'').toLowerCase().includes(q)));
+  if(!rows.length)return `<div class="list"><div class="empty">${base.length?'No costings match.':fid?'This folder is empty. Tap <b>Add or remove costings</b> to put costings in it.':'No costings yet. Tap + New costing and enter a recipe card.'}</div></div>`;
   return `<div class="scroll" style="margin-top:12px;background:#fff"><table class="t"><thead><tr><th>Design</th><th>Quality / customer</th><th>Date</th><th class="n">Production</th><th class="n">RMC</th><th class="n">Conv/kg</th><th class="n">Selling</th><th class="n">Quote</th></tr></thead><tbody>
-  ${rows.map(s=>{const r=s.result||{},st=staleBars(s).length;return `<tr style="cursor:pointer" data-cgo="${s.id}"><td><span class="dno">${esc(s.design_no)}</span></td><td>${esc(s.name||'')}${s.customer?`<div class="sm mut">${esc(s.customer)}</div>`:''}${st?'<div><span class="pill stale">Not at today&#39;s yarn rates</span></div>':''}</td><td class="sm">${G().fd(s.costed_on)}</td><td class="n">${kgs(r.production)}</td><td class="n">${rs(r.rmc)}</td><td class="n">${rs(r.conv)}</td><td class="n"><b>${rs(r.selling)}</b></td><td class="n">${r.discount?`${rs(r.quote)}<div class="sm mut">less ${r.discount}%</div>`:'—'}</td></tr>`}).join('')}
+  ${rows.map(s=>{const r=s.result||{},st=staleBars(s).length;return `<tr style="cursor:pointer" data-cgo="${s.id}"><td><span class="dno">${esc(s.design_no)}</span></td><td>${esc(s.name||'')}${s.customer?`<div class="sm mut">${esc(s.customer)}</div>`:''}${st?'<div><span class="pill stale">Not at today&#39;s yarn rates</span></div>':''}${!fid&&foldersOf(s).length?`<div class="fpills">${foldersOf(s).map(f=>`<span class="pill">${esc(f.name)}</span>`).join('')}</div>`:''}</td><td class="sm">${G().fd(s.costed_on)}</td><td class="n">${kgs(r.production)}</td><td class="n">${rs(r.rmc)}</td><td class="n">${rs(r.conv)}</td><td class="n"><b>${rs(r.selling)}</b></td><td class="n">${r.discount?`${rs(r.quote)}<div class="sm mut">less ${r.discount}%</div>`:'—'}</td></tr>`}).join('')}
   </tbody></table></div>`;
 }
 
@@ -294,7 +344,9 @@ function vForm(mode,id){
   const f=(name,lab,val,extra='',type='number')=>`<div><label for="cf-${name}">${lab}</label><input id="cf-${name}" name="${name}" type="${type}" ${type==='number'?'step="any" inputmode="decimal"':''} value="${esc(fv(val))}" ${extra}></div>`;
   const radio=(name,val,lab,cur)=>`<label><input type="radio" name="${name}" value="${val}" ${cur===val?'checked':''}>${lab}</label>`;
   const title=mode==='edit'?`Edit costing ${esc(s.design_no)}`:mode==='rep'?`Re-price ${esc(s.design_no)} at today's rates`:mode==='dup'?`Copy of ${esc(s.design_no)}`:'New costing';
-  return `<a href="${FORM.id?'#cost-'+FORM.id:'#costing'}" class="sm mut">‹ ${FORM.id?'Back to costing':'Costing'}</a>
+  const back=FORM.id?'#cost-'+FORM.id:(mode==='new'&&CS.newFolder&&folderById(CS.newFolder))?'#cost-f-'+CS.newFolder:'#costing';
+  const nf=mode==='new'&&CS.newFolder&&folderById(CS.newFolder);
+  return `<a href="${back}" class="sm mut">‹ ${FORM.id?'Back to costing':nf?esc(nf.name):'Costing'}</a>
   <div class="row" style="margin-top:6px"><h1>${title}</h1></div>
   <form id="cform" class="cgrid" autocomplete="off" novalidate>
    <div>
@@ -303,7 +355,7 @@ function vForm(mode,id){
       ${f('name','Quality name',s.name,'placeholder="optional"','text')}
       ${f('customer','Customer',s.customer,'placeholder="optional"','text')}
       ${f('costed_on','Date',s.costed_on,'','date')}
-    </div><div id="cphoto" class="cphoto"></div></div>
+    </div><div id="cread" style="margin-top:12px"></div><div id="cphoto" class="cphoto"></div></div>
 
     <div class="panel"><h2>Construction</h2><div class="grid">
       ${f('cpc','CPC (courses)',I.cpc)}
@@ -347,7 +399,7 @@ function vForm(mode,id){
      <div style="margin-top:12px"><label for="cf-notes">Notes</label><textarea id="cf-notes" name="notes">${esc(s.notes||'')}</textarea></div>
     </div>
    </div>
-   <div><div class="panel cres"><div id="cres"></div><div class="row" style="margin-top:16px"><button type="button" class="btn pri" data-cx="save" id="csave">Save costing</button><a class="btn ghost" href="${FORM.id?'#cost-'+FORM.id:'#costing'}">Cancel</a></div></div></div>
+   <div><div class="panel cres"><div id="cres"></div><div class="row" style="margin-top:16px"><button type="button" class="btn pri" data-cx="save" id="csave">Save costing</button><a class="btn ghost" href="${back}">Cancel</a></div></div></div>
   </form>
   <datalist id="dl-cyarn">${CS.yarns.map(y=>`<option value="${esc(y.name)}">`).join('')}</datalist>
   <datalist id="dl-cthr">${['Plain','1 in 1 out','1 in 2 out','2 in 1 out','6 in 1 out','10 in 10 out'].map(v=>`<option value="${v}">`).join('')}</datalist>
@@ -403,6 +455,8 @@ function refreshForm(){
   const key=d?d.id+(d.back_url||'')+(d.front_url||''):'';
   if(ph.dataset.k!==key){ph.dataset.k=key;
     ph.innerHTML=d&&(d.back_url||d.front_url)?`<div class="sm mut" style="margin:12px 0 6px">Recipe card from the design library (tap to zoom)</div><img src="${esc(d.back_url||d.front_url)}" alt="Card ${esc(d.design_no)}" data-zoom>`:(d?'<p class="sm mut" style="margin:10px 0 0">Design is in the library but has no card photo yet.</p>':'');
+    const cr=document.getElementById('cread');
+    if(cr)cr.innerHTML=!d?'':d.recipe?`<button type="button" class="btn pri" data-cx="cfill">Fill from saved recipe</button> <span class="sm mut">${d.recipe_checked?'Checked recipe':'AI-read, not checked yet'}</span>`:(d.back_url||d.front_url)?`<button type="button" class="btn pri" data-cx="cai">Read card with AI and fill</button> <span class="sm mut">about ₹2; also saves the recipe to the design</span>`:'';
     if(d&&!s.name&&d.name){f.elements.name.value=d.name;s.name=d.name}
     if(d&&!s.inputs.gsm&&d.gsm){f.elements.gsm.value=d.gsm}
   }
@@ -413,6 +467,20 @@ function onYarn(el){
   if(!den.value){const d=y&&y.denier?y.denier:denierOf(el.value);if(d)den.placeholder=String(d)}
   if(y&&y.denier&&!den.value)den.placeholder=String(y.denier);
   if(rate.dataset.auto==='1'||!rate.value){const r=y&&curRate(y.id);rate.value=r?r.rate:'';rate.dataset.auto='1'}
+}
+function fillFrom(rec){
+  const f=document.getElementById('cform');if(!f||!rec)return;
+  const set=(n,v)=>{if(v!=null&&v!==''&&f.elements[n])f.elements[n].value=v};
+  set('cpc',rec.cpc);set('gsm',rec.gsm);set('onmc',rec.onmc);set('roll',rec.roll);set('chadti',rec.chadti);set('gauge',rec.gauge);
+  if(rec.quality&&!f.elements.name.value)f.elements.name.value=rec.quality;
+  const bars=(rec.bars||[]).filter(b=>b.yarn||b.tar||b.tension);
+  BARS.forEach((_,k)=>{const b=bars[k]||{};['yarn','denier','tar','tension','threading'].forEach(x=>{const el=f.elements[x+'_'+k];if(el)el.value=b[x]??''});
+    const rt=f.elements['rate_'+k];if(rt){rt.value='';rt.dataset.auto='1'}if(b.yarn)onYarn(f.elements['yarn_'+k])});
+  refreshForm();
+  const msg=[];if(bars.length>BARS.length)msg.push(`the card has ${bars.length} bars; only the first ${BARS.length} were filled`);
+  const noRate=bars.slice(0,BARS.length).filter(b=>b.yarn&&!yarnByName(b.yarn)).map(b=>b.yarn);if(noRate.length)msg.push('no rate saved for: '+noRate.join(', '));
+  if(!(bars.some(b=>b.tension)))msg.push('tension is missing on the card');
+  G().toast(msg.length?'Filled. Check: '+msg.join('; '):'Filled from the card. Check the numbers, then save.',!!msg.length);
 }
 async function saveForm(btn){
   const s=readForm(),r=calc(s.inputs);
@@ -425,7 +493,8 @@ async function saveForm(btn){
     const d=G().desByNo(s.design_no);
     const row={design_no:s.design_no,design_id:d?d.id:null,name:s.name,customer:s.customer,costed_on:s.costed_on,notes:s.notes,inputs:s.inputs,result:slim(calc(s.inputs)),updated_at:new Date().toISOString()};
     if(FORM.id)row.id=FORM.id;
-    const saved=await db.save('c',row);
+    else if(!CS.noFolders){const ids=(FORM.sheet.folder_ids||[]).filter(folderById);if(CS.newFolder&&folderById(CS.newFolder))ids.push(CS.newFolder);row.folder_ids=[...new Set(ids)]}
+    const saved=await db.save('c',row);CS.newFolder=null;
     G().toast('Costing saved');location.hash='cost-'+saved.id;
   }catch(e){G().toast(e.message||String(e),true);btn.disabled=false}
 }
@@ -437,6 +506,7 @@ function vSheet(id){
   return `<a href="#costing" class="sm mut">‹ Costing</a>
   <div class="row" style="margin-top:6px"><h1>Design ${esc(s.design_no)}</h1>${s.name?`<span class="mut">${esc(s.name)}</span>`:''}</div>
   <p class="mut sm" style="margin:6px 0 0">${G().fd(s.costed_on)}${s.customer?' · '+esc(s.customer):''}${s.created_by?' · by '+esc(s.created_by):''}</p>
+  ${CS.noFolders?'':`<div class="fpills" style="margin-top:8px;align-items:center">${foldersOf(s).map(f=>`<a class="pill" href="#cost-f-${f.id}" style="text-decoration:none">${esc(f.name)}</a>`).join('')}<button class="btn ghost" data-cx="sfold" data-id="${s.id}" style="padding:3px 10px;font-size:12px">${foldersOf(s).length?'Change folders':'+ Add to folder'}</button></div>`}
   ${st.length?`<div class="chk warn" style="margin-top:12px"><i>!</i><span>This costing uses rates that differ from today's: ${st.map(b=>`${esc(b.yarn)} ${b.rate} → ${rateNow(b.yarn)}`).join(', ')}. <a href="#cost-rep-${s.id}">Re-price at today's rates</a></span></div>`:''}
   <div class="row" style="margin-top:14px"><a class="btn" href="#cost-edit-${s.id}">Edit</a><a class="btn" href="#cost-dup-${s.id}">Duplicate</a><a class="btn" href="#cost-rep-${s.id}">Re-price at today's rates</a><button class="btn pri" data-cx="pdf" data-id="${s.id}">Quote PDF</button><button class="btn ghost danger" data-cx="del" data-id="${s.id}">Delete</button></div>
   <div class="kpis">${tile('Selling ₹/kg',rs(r.selling))}${r.discount?tile(`Quote (less ${r.discount}%)`,rs(r.quote)):''}${tile('RMC',rs(r.rmc))}${tile('Conversion / kg',rs(r.conv))}${tile('Production / month',kgs(r.production))}${tile('Monthly conversion',lakh(r.monthly))}</div>
@@ -531,11 +601,56 @@ function pdfModal(s){
    {submit:'Download PDF',onSubmit:async v=>{await quotePdf(s,{customer:v.customer.trim(),days:Number(v.days)||7,note:v.note.trim()});return true}});
 }
 
+function folderNameOk(name,except){
+  name=name.trim();if(!name)throw new Error('Enter a folder name');
+  if(CS.folders.some(f=>f.id!==except&&f.name.toLowerCase()===name.toLowerCase()))throw new Error('A folder with this name already exists');
+  return name;
+}
+function folderModal(f){
+  G().modal(f?'Rename folder':'New folder',G().fld('fname','Folder name',f?f.name:'','text','required placeholder="e.g. Raj Textiles, Winter 2027, Lycra nets"'),
+   {submit:f?'Save':'Create folder',onSubmit:async v=>{const name=folderNameOk(v.fname,f&&f.id);
+     const saved=await db.save('f',{...(f?{id:f.id}:{}),name});CS.folders.sort((a,b)=>a.name.localeCompare(b.name));
+     G().toast(f?'Renamed':'Folder created');if(!f){location.hash='cost-f-'+saved.id;}}});
+}
+function pickModal(f){
+  const inF=new Set(sheetsIn(f.id).map(s=>s.id));
+  const items=CS.sheets.map(s=>`<label data-t="${esc([s.design_no,s.name,s.customer].join(' ').toLowerCase())}"><input type="checkbox" name="s_${s.id}" ${inF.has(s.id)?'checked':''}><span><span class="dno">${esc(s.design_no)}</span> ${esc(s.name||'')}${s.customer?`<span class="sm mut"> · ${esc(s.customer)}</span>`:''}</span><span class="sm mut">${G().fd(s.costed_on)}</span></label>`).join('');
+  G().modal(`Costings in “${f.name}”`,CS.sheets.length?`<p class="sm mut" style="margin:0">Tick the costings that belong in this folder. Unticking only takes it out of this folder; the costing is not deleted.</p>
+   <input type="search" id="cfq" placeholder="Search design no., quality, customer…" style="margin-top:10px"><div class="cpick">${items}</div>`:'<p style="margin:0">No costings yet.</p>',
+   {submit:'Save',onOpen:fm=>{const q=fm.querySelector('#cfq');if(q)q.addEventListener('input',()=>{const v=q.value.trim().toLowerCase();fm.querySelectorAll('.cpick label').forEach(l=>l.hidden=!!v&&!l.dataset.t.includes(v))})},
+    onSubmit:async v=>{let n=0;
+     for(const s of CS.sheets){const want=('s_'+s.id) in v,has=inF.has(s.id);if(want===has)continue;
+       const ids=(s.folder_ids||[]).filter(x=>x!==f.id);if(want)ids.push(f.id);await setFolders(s,ids);n++}
+     G().toast(n?`Folder updated (${n} change${n>1?'s':''})`:'No changes')}});
+}
+function sheetFoldersModal(s){
+  const cur=new Set((s.folder_ids||[]));
+  const fs=sortedFolders();
+  G().modal(`Folders · design ${s.design_no}`,`${fs.length?`<div class="cpick" style="margin-top:0">${fs.map(f=>`<label><input type="checkbox" name="f_${f.id}" ${cur.has(f.id)?'checked':''}>${esc(f.name)}<span class="sm mut">${sheetsIn(f.id).length}</span></label>`).join('')}</div>`:''}
+   ${G().fld('fname',fs.length?'Or make a new folder':'New folder','','text','placeholder="e.g. Raj Textiles"')}`,
+   {submit:'Save',onSubmit:async v=>{
+     const ids=fs.filter(f=>('f_'+f.id) in v).map(f=>f.id);
+     if(v.fname&&v.fname.trim()){const name=folderNameOk(v.fname);const nf=await db.save('f',{name});ids.push(nf.id)}
+     await setFolders(s,ids);G().toast('Folders saved')}});
+}
+
 function onClick(e){
   const go=e.target.closest('[data-cgo]');if(go){location.hash='cost-'+go.dataset.cgo;return}
   const t=e.target.closest('[data-cx]');if(!t)return;
   const a=t.dataset.cx,id=t.dataset.id;
   if(a==='save')return saveForm(t);
+  if(a==='cfill'||a==='cai'){const f=document.getElementById('cform'),d=G().desByNo(f.elements.design_no.value);if(!d)return;
+    if(a==='cfill')return fillFrom(d.recipe);
+    (async()=>{try{G().busy(true,'Reading the card with AI…');const nd=await G().aiReadAndStore(d);G().busy(false);const ph=document.getElementById('cphoto');if(ph)ph.dataset.k='';fillFrom(nd.recipe)}catch(e){G().busy(false);G().toast(e.message||String(e),true)}})();return}
+  if(a==='fnew')return folderModal(null);
+  if(a==='fren')return folderModal(folderById(id));
+  if(a==='fadd')return pickModal(folderById(id));
+  if(a==='fnewc'){CS.newFolder=id;location.hash='cost-new';return}
+  if(a==='sfold'){const s=CS.sheets.find(x=>x.id===id);if(s)sheetFoldersModal(s);return}
+  if(a==='fdel'){const f=folderById(id);if(!f)return;const n=sheetsIn(id).length;
+    G().modal('Delete folder?',`<p style="margin:0">Delete the folder “${esc(f.name)}”?${n?` The ${n} costing${n>1?'s':''} inside ${n>1?'are':'is'} <b>not</b> deleted; ${n>1?'they stay':'it stays'} in All costings.`:''}</p>`,{submit:'Delete folder',onSubmit:async()=>{
+      for(const s of sheetsIn(id))await setFolders(s,(s.folder_ids||[]).filter(x=>x!==id));
+      await db.remove('f',id);G().toast('Folder deleted');location.hash='costing';return true}});return}
   if(a==='addyarn')return yarnModal(null);
   if(a==='edityarn')return yarnModal(yarnById(id));
   if(a==='rate')return rateModal(yarnById(id));
@@ -563,11 +678,15 @@ window.Costing={
   editing:()=>/^#cost-(new|edit|dup|rep)/.test(location.hash),
   route(h,app){
     injectCss();
+    if(h!=='cost-new')CS.newFolder=null;
+    const fold=h.startsWith('cost-f-')?h.slice(7):null;
+    if(fold!==CS.curFolder){CS.curFolder=fold;CS.q=''}
     if(!CS.loaded){app.innerHTML='<p class="mut">Loading costing…</p>';this.load().then(()=>{if(location.hash.slice(1)===h)this.route(h,app)});return}
     if(h==='costing')app.innerHTML=vList();
     else if(h==='costing-rates')app.innerHTML=vRates();
     else if(h==='cost-new'){app.innerHTML=vForm('new');if(FORM)refreshForm()}
     else if(/^cost-(edit|dup|rep)-/.test(h)){const [,m,id]=h.match(/^cost-(edit|dup|rep)-(.+)$/);app.innerHTML=vForm(m,id);if(FORM&&document.getElementById('cform'))refreshForm()}
+    else if(fold)app.innerHTML=CS.missing?vList():vFolder(fold);
     else if(h.startsWith('cost-'))app.innerHTML=vSheet(h.slice(5));
     else app.innerHTML=vList();
   }
