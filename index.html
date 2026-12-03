@@ -1265,8 +1265,8 @@ async function loadImg(url){
  const res=await fetch(url);if(!res.ok)throw new Error('A photo could not be loaded. Check the internet and try again.');
  const blob=await res.blob();
  const dataUrl=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(blob)});
- const dims=await new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok({w:im.naturalWidth,h:im.naturalHeight});im.onerror=()=>no(new Error('A photo could not be read.'));im.src=dataUrl});
- return {dataUrl,w:dims.w,h:dims.h,fmt:/png/i.test(blob.type)?'PNG':'JPEG'};
+ const dims=await new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok({w:im.naturalWidth,h:im.naturalHeight,el:im});im.onerror=()=>no(new Error('A photo could not be read.'));im.src=dataUrl});
+ return {dataUrl,w:dims.w,h:dims.h,el:dims.el,fmt:/png/i.test(blob.type)?'PNG':'JPEG'};
 }
 const fitBox=(img,bx,by,bw,bh)=>{const r=Math.min(bw/img.w,bh/img.h),w=img.w*r,h=img.h*r;return {x:bx+(bw-w)/2,y:by+(bh-h)/2,w,h}};
 // two photos in one box: side by side or stacked, whichever shows them bigger (cap = room for a caption under each)
@@ -1285,19 +1285,25 @@ async function buildPdf(c,items,layout){
   let z=null;if(items[i].d.swatch2_url){try{z=await loadImg(items[i].d.swatch2_url)}catch(e){}}imgs2.push(z)}
  let logo=null;try{logo=await loadImg($('#biglogo').src)}catch(e){}
  busy(true,'Building PDF…');
+ // fill a frame edge to edge (centre crop), ~200 dpi so the PDF stays light
+ const putCover=(img,x,y,w,h)=>{const ar=w/h;let sw=img.w,sh=img.h;if(sw/sh>ar)sw=sh*ar;else sh=sw/ar;
+  const k=Math.min(1,(w*8)/sw),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(sw*k));cv.height=Math.max(1,Math.round(sh*k));
+  cv.getContext('2d').drawImage(img.el,(img.w-sw)/2,(img.h-sh)/2,sw,sh,0,0,cv.width,cv.height);
+  doc.addImage(cv.toDataURL('image/jpeg',.86),'JPEG',x,y,w,h,undefined,'FAST')};
  const put=(img,b)=>{const f=fitBox(img,b.x,b.y,b.w,b.h);doc.addImage(img.dataUrl,img.fmt,f.x,f.y,f.w,f.h,undefined,'FAST');doc.setDrawColor(...LINE);doc.setLineWidth(.3);doc.rect(f.x,f.y,f.w,f.h)};
- /* cover */
- if(logo){const f=fitBox(logo,M,16,40,34);doc.addImage(logo.dataUrl,logo.fmt,M,f.y,f.w,f.h)}
- else{doc.setFont('helvetica','bold');doc.setFontSize(20);doc.setTextColor(...BR);doc.text(company,M,30)}
- if(K.TAGLINE){doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...GREY);doc.text(K.TAGLINE,M,58)}
- doc.setFillColor(...BR);doc.rect(M,72,22,1.4,'F');
- doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...GREY);doc.text('FABRIC CATALOGUE',M,84,{charSpace:1.2});
- doc.setFont('helvetica','bold');doc.setFontSize(32);doc.setTextColor(...INK);
- const tl=doc.splitTextToSize(c.name,W-2*M);doc.text(tl,M,100);const after=100+(tl.length-1)*13;
- doc.setFont('helvetica','normal');doc.setFontSize(12);doc.setTextColor(...GREY);
- doc.text(`${new Date().toLocaleDateString('en-GB',{month:'long',year:'numeric'})}   ·   ${items.length} design${items.length===1?'':'s'}`,M,after+12);
- const strip=imgs.slice(0,4);
- if(strip.length){const gap=4,cw=(W-2*M-gap*3)/4,ch=62,sy=Math.max(150,after+30);strip.forEach((img,k)=>{const x=M+k*(cw+gap);doc.setFillColor(...PALE);doc.rect(x,sy,cw,ch,'F');put(img,{x,y:sy,w:cw,h:ch})})}
+ /* cover: hero photo, logo plate, title */
+ const hero=imgs.length?(imgs2[0]||imgs[0]):null,HY=hero?150:0;
+ if(hero)putCover(hero,0,0,W,HY);
+ if(logo){doc.setFillColor(255,255,255);doc.rect(0,12,M+48,40,'F');const f=fitBox(logo,M,16,40,32);doc.addImage(logo.dataUrl,logo.fmt,M,f.y,f.w,f.h)}
+ else{doc.setFillColor(...BR);doc.rect(0,14,M+60,12,'F');doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(255,255,255);doc.text(company,M,22)}
+ const ty=hero?HY+18:80;
+ doc.setFillColor(...BR);doc.rect(M,ty-4,22,1.4,'F');
+ doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...GREY);doc.text('FABRIC CATALOGUE',M,ty+6,{charSpace:1.4});
+ doc.setFont('helvetica','bold');doc.setFontSize(30);doc.setTextColor(...INK);
+ const tl=doc.splitTextToSize(c.name,W-2*M).slice(0,2);doc.text(tl,M,ty+20);const after=ty+20+(tl.length-1)*12;
+ doc.setFont('helvetica','normal');doc.setFontSize(11);doc.setTextColor(...GREY);
+ doc.text(`${new Date().toLocaleDateString('en-GB',{month:'long',year:'numeric'})}   ·   ${items.length} design${items.length===1?'':'s'}`,M,after+10);
+ if(K.TAGLINE){doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(...BR);doc.text(K.TAGLINE,M,after+22)}
  doc.setFillColor(...BR);doc.rect(0,246,W,H-246,'F');
  doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(14);doc.text(company,M,262);
  doc.setFont('helvetica','normal');doc.setFontSize(9.5);(K.CONTACT_LINES||[]).slice(0,4).forEach((l,k)=>doc.text(String(l),M,270+k*5.5));
@@ -1305,27 +1311,40 @@ async function buildPdf(c,items,layout){
  const header=()=>{doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(...BR);doc.text(company,M,13);
   doc.setFont('helvetica','normal');doc.setTextColor(...GREY);doc.text(doc.splitTextToSize(c.name,110)[0],W-M,13,{align:'right'});
   doc.setDrawColor(...LINE);doc.setLineWidth(.3);doc.line(M,17,W-M,17)};
+ const specs=d=>[['GSM',fnum(d.gsm)],['WIDTH',`${fnum(d.width)} ${u}`]];
+ const foot=()=>{doc.setDrawColor(...LINE);doc.setLineWidth(.3);doc.line(M,282,W-M,282);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...GREY);
+  doc.text(doc.splitTextToSize([company,...(K.CONTACT_LINES||[])].filter(Boolean).join('   ·   '),150)[0],M,289)};
  if(layout==='one'){
-  items.forEach((it,i)=>{doc.addPage();header();const d=it.d;
-   doc.setFillColor(...PALE);doc.rect(M,24,W-2*M,200,'F');
-   if(imgs2[i]){const [a,b]=pair(imgs2[i],imgs[i],{x:M+4,y:28,w:W-2*M-8,h:186},6,7);put(imgs2[i],a);put(imgs[i],b);
-    doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(...GREY);[[a,'FULL VIEW'],[b,'CLOSE-UP']].forEach(([r,t])=>{const f=fitBox(r.img,r.x,r.y,r.w,r.h);doc.text(t,f.x+f.w/2,f.y+f.h+4.5,{align:'center',charSpace:.6})})}
-   else put(imgs[i],{x:M+4,y:28,w:W-2*M-8,h:192});
-   doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...GREY);doc.text('DESIGN NO.',M,240,{charSpace:.8});
-   doc.setFont('helvetica','bold');doc.setFontSize(24);doc.setTextColor(...INK);doc.text(doc.splitTextToSize(String(d.design_no),90)[0],M,252);
-   const specs=[['GSM',fnum(d.gsm)],['WIDTH',`${fnum(d.width)} ${u}`]];
-   specs.forEach(([lab,val],k)=>{const bw=40,bx=W-M-(specs.length-k)*(bw+4)+4,by=233;
-    doc.setDrawColor(...LINE);doc.setFillColor(255,255,255);doc.roundedRect(bx,by,bw,22,2,2,'FD');
-    doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...GREY);doc.text(lab,bx+bw/2,by+7,{align:'center',charSpace:.6});
-    doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(...INK);doc.text(val,bx+bw/2,by+16,{align:'center'})})});
+  items.forEach((it,i)=>{doc.addPage();const d=it.d,z=imgs2[i],cu=imgs[i],HH=z?196:206;
+   putCover(z||cu,0,0,W,HH);
+   // brand tab (left) and collection chip (right) sitting on the photo
+   const cn=company.toUpperCase();doc.setFont('helvetica','bold');doc.setFontSize(9.5);const bw=doc.getTextWidth(cn)+cn.length*1.1+M+8;
+   doc.setFillColor(...BR);doc.rect(0,14,bw,11,'F');doc.setTextColor(255,255,255);doc.text(cn,M,21,{charSpace:1.1});
+   const nm=doc.splitTextToSize(c.name,90)[0];doc.setFont('helvetica','normal');doc.setFontSize(8.5);const nw=doc.getTextWidth(nm)+12;
+   doc.setFillColor(255,255,255);doc.rect(W-nw,14,nw,11,'F');doc.setTextColor(...INK);doc.text(nm,W-6,21,{align:'right'});
+   let x=M,y=HH+18;
+   if(z){const S2=82,iy=HH-26;doc.setFillColor(255,255,255);doc.rect(M-2.5,iy-2.5,S2+5,S2+5,'F');putCover(cu,M,iy,S2,S2);
+    doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(...GREY);doc.text('CLOSE-UP',M,iy+S2+8,{charSpace:1.2});x=M+S2+14;y=HH+14}
+   const tw=W-M-x;
+   doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(...BR);doc.text('DESIGN NO.',x,y,{charSpace:1.4});
+   doc.setFontSize(36);doc.setTextColor(...INK);doc.text(doc.splitTextToSize(String(d.design_no),tw)[0],x,y+14);let yy=y+14;
+   if(d.name){doc.setFont('helvetica','normal');doc.setFontSize(10.5);doc.setTextColor(...GREY);doc.text(doc.splitTextToSize(String(d.name),tw)[0],x,yy+8);yy+=8}
+   doc.setFillColor(...BR);doc.rect(x,yy+6,14,1.2,'F');
+   specs(d).forEach(([lab,val],k)=>{const sx=x+k*Math.min(42,tw/2);
+    doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(...GREY);doc.text(lab,sx,yy+18,{charSpace:1.2});
+    doc.setFont('helvetica','bold');doc.setFontSize(17);doc.setTextColor(...INK);doc.text(val,sx,yy+27)});
+   foot()});
  }else{
-  const gap=8,cw=(W-2*M-gap)/2,ch=124,ih=100;
-  items.forEach((it,i)=>{const k=i%4;if(k===0){doc.addPage();header()}
-   const x=M+(k%2)*(cw+gap),y=24+Math.floor(k/2)*(ch+6),d=it.d;
-   doc.setFillColor(...PALE);doc.rect(x,y,cw,ih,'F');
-   if(imgs2[i]){const [a,b]=pair(imgs2[i],imgs[i],{x:x+2,y:y+2,w:cw-4,h:ih-4},3,0);put(imgs2[i],a);put(imgs[i],b)}else put(imgs[i],{x:x+2,y:y+2,w:cw-4,h:ih-4});
-   doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(...INK);doc.text(doc.splitTextToSize(String(d.design_no),cw)[0],x,y+ih+9);
-   doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...GREY);doc.text(`GSM ${fnum(d.gsm)}   ·   Width ${fnum(d.width)} ${u}`,x,y+ih+15.5)});
+  const gap=6,cw=(W-2*M-gap)/2,ch=(282-24-gap)/2-2,ih=ch-19;
+  items.forEach((it,i)=>{const k=i%4;if(k===0){doc.addPage();header();foot()}
+   const x=M+(k%2)*(cw+gap),y=23+Math.floor(k/2)*(ch+gap),d=it.d,z=imgs2[i],cu=imgs[i];
+   putCover(z||cu,x,y,cw,ih);
+   if(z){const s2=32,ix=x+cw-s2-4,iy=y+ih-s2-4;doc.setFillColor(255,255,255);doc.rect(ix-1.5,iy-1.5,s2+3,s2+3,'F');putCover(cu,ix,iy,s2,s2)}
+   doc.setFillColor(...BR);doc.rect(x,y+ih,cw,1.1,'F');
+   doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(...INK);doc.text(doc.splitTextToSize(String(d.design_no),cw/2)[0],x,y+ih+9);
+   doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(...GREY);
+   if(d.name)doc.text(doc.splitTextToSize(String(d.name),cw)[0],x,y+ih+15);
+   doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...INK);doc.text(`${fnum(d.gsm)} GSM  ·  ${fnum(d.width)} ${u}`,x+cw,y+ih+9,{align:'right'})});
  }
  /* back page */
  doc.addPage();doc.setFillColor(...BR);doc.rect(0,0,W,H,'F');doc.setTextColor(255,255,255);
