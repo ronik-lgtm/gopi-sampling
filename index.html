@@ -198,6 +198,22 @@ details.pc summary{cursor:pointer;color:var(--brand);font-weight:500;margin-top:
 #busy[hidden]{display:none}
 .spinner{width:46px;height:46px;border:5px solid #EEDADD;border-top-color:var(--brand);border-radius:50%;animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+.qa2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.qa2 .pick{margin:0;min-height:190px;font-size:14px}
+.qa2 .pick img{max-height:240px}
+.qa2 .qh{font-size:13px;font-weight:600;color:var(--ink);margin:0 0 6px}
+.qa2 .qh span{font-weight:400;color:var(--mut)}
+.cropwrap{text-align:center;background:#1b1b1b;border-radius:10px;padding:8px;line-height:0}
+.crop{position:relative;display:inline-block;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;vertical-align:top}
+.crop img{display:block;max-width:100%;max-height:56vh;pointer-events:none}
+.cbox{position:absolute;border:2px solid #fff;box-shadow:0 0 0 4000px rgba(0,0,0,.58);cursor:move;z-index:2}
+.cbox i{position:absolute;width:30px;height:30px;border:5px solid #fff}
+.cbox i[data-h=nw]{left:-5px;top:-5px;border-right:0;border-bottom:0;cursor:nwse-resize}
+.cbox i[data-h=ne]{right:-5px;top:-5px;border-left:0;border-bottom:0;cursor:nesw-resize}
+.cbox i[data-h=sw]{left:-5px;bottom:-5px;border-right:0;border-top:0;cursor:nesw-resize}
+.cbox i[data-h=se]{right:-5px;bottom:-5px;border-left:0;border-top:0;cursor:nwse-resize}
+.cbox i::after{content:'';position:absolute;inset:-14px}
+#clabs b{position:absolute;border:2px dashed #ff5a6a;z-index:1;pointer-events:none}
 .catgrid{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:16px;align-items:start;margin-top:10px}
 .rtab td,.rtab th{padding:7px 8px}
 .rtab input{padding:6px 7px;font-size:14px}
@@ -396,7 +412,7 @@ const api={
   if(p.error)throw p.error;if(d.error)throw d.error;
   S.programs=p.data;S.dispatches=d.data;
   const g=await sb.from(T.des).select('*');
-  if(g.error){S.designs=[];S.noLib=true}else{S.designs=g.data;S.noLib=false;S.noRecipe=g.data.length>0&&!('recipe' in g.data[0])}
+  if(g.error){S.designs=[];S.noLib=true}else{S.designs=g.data;S.noLib=false;S.noRecipe=g.data.length>0&&!('recipe' in g.data[0]);S.noSwatch2=g.data.length>0&&!('swatch2_url' in g.data[0])}
   const [c,ci]=await Promise.all([sb.from(T.cat).select('*').order('created_at',{ascending:false}),sb.from(T.citem).select('*').order('position')]);
   if(c.error||ci.error){S.catalogs=[];S.citems=[];S.noCat=true}else{S.catalogs=c.data;S.citems=ci.data;S.noCat=false}
   if(S.role==='admin'){const u=await sb.from(T.users).select('*').order('email');S.users=u.data||[]}
@@ -1043,10 +1059,12 @@ function desCatPanel(d){
  const u=d.swatch_url;
  return `<div class="panel"><h3>For catalogs</h3><div class="catgrid">
  <div class="face" style="padding:0;border:0"><div class="big" id="slot-swatch" style="aspect-ratio:1/1">${u?`<img src="${esc(u)}" alt="Catalog photo of ${esc(d.design_no)}" data-zoom>`:'No catalog photo yet'}</div>
- ${E?`<label class="btn" style="justify-content:center">${u?'Replace':'Add'} catalog photo<input type="file" accept="image/*" hidden data-slotfile="swatch"></label>`:''}</div>
+ ${E?`<label class="btn" style="justify-content:center">${u?'Replace':'Add'} close-up photo<input type="file" accept="image/*" hidden data-slotfile="swatch"></label>`:''}
+ ${S.noSwatch2?'':`<p class="sm mut" style="margin:6px 0 0">Zoomed-out (sticker cut out)</p><div class="big" style="aspect-ratio:1/1">${d.swatch2_url?`<img src="${esc(d.swatch2_url)}" alt="Zoomed-out photo of ${esc(d.design_no)}" data-zoom>`:'No zoomed-out photo'}</div>
+ ${E?`<label class="btn" style="justify-content:center">${d.swatch2_url?'Replace':'Add'} zoomed-out photo<input type="file" accept="image/*" hidden data-z2file="${d.id}"></label>${d.swatch2_url?`<button class="btn ghost danger" data-ca="z2del" data-id="${d.id}">Remove zoomed-out photo</button>`:''}`:''}`}</div>
  <div>${E?`<div class="grid"><div><label for="cg-gsm">GSM</label><input id="cg-gsm" type="number" inputmode="decimal" step="any" value="${esc(fnum(d.gsm))}"></div><div><label for="cg-wid">Width (${esc(WU())})</label><input id="cg-wid" type="number" inputmode="decimal" step="any" value="${esc(fnum(d.width))}"></div></div>
   <button class="btn pri" style="margin-top:12px" data-ca="dsave" data-id="${d.id}">Save GSM and width</button>`:`<p style="margin:0">${esc(specLine(d))}</p>`}
-  <p class="sm mut" style="margin:12px 0 0">The catalog photo is the clean A4 swatch used in PDF catalogs, separate from the recipe card photos.${catReady(d)?'':' This design needs '+missing(d).join(', ')+' before it can go in a catalog.'}</p>
+  <p class="sm mut" style="margin:12px 0 0">The close-up (required) and zoomed-out (optional) photos go in PDF catalogs, separate from the recipe card photos.${catReady(d)?'':' This design needs '+missing(d).join(', ')+' before it can go in a catalog.'}</p>
   ${inCats.length?`<p class="sm" style="margin:8px 0 0">In catalogs: ${inCats.map(c=>`<a href="#c-${c.id}">${esc(c.name)}</a>`).join(', ')}</p>`:''}</div></div></div>`;
 }
 function vCatalogs(){
@@ -1073,14 +1091,96 @@ function vCatalog(id){
   ${E?`<div class="ibtns"><button class="ibtn" data-ca="up" data-id="${it.id}" ${i===0?'disabled':''} aria-label="Move up">▲</button><button class="ibtn" data-ca="down" data-id="${it.id}" ${i===its.length-1?'disabled':''} aria-label="Move down">▼</button><button class="ibtn danger" data-ca="rm" data-id="${it.id}" aria-label="Remove from catalog">✕</button></div>`:''}</div>`).join('')}
  ${E?`<p style="text-align:center;margin-top:26px"><button class="btn ghost" data-ca="rename" data-id="${id}">Rename catalog</button> <button class="btn ghost danger" data-ca="delcat" data-id="${id}">Delete catalog</button></p>`:''}</div>`;
 }
-let QA={file:null,url:null};
+/* ---------- zoomed-out photo: auto-crop the sticker out ---------- */
+async function aiSticker(file){
+ const b=await compress(file,1280,.8);
+ const dataUrl=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=no;fr.readAsDataURL(b)});
+ if(DEMO){await sleep(900);return {found:true,design_no:null,gsm:180,width:152,width_unit:'cm',labels:[{x:.64,y:.70,w:.27,h:.19}],keep:{x:.05,y:.05,w:.9,h:.9}}}
+ const {data:{session}}=await sb.auth.getSession();if(!session)throw new Error('please sign in again');
+ const r=await fetch('/api/read-sticker',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+session.access_token},body:JSON.stringify({image:dataUrl})});
+ let j={};try{j=await r.json()}catch(e){}
+ if(!r.ok)throw new Error(j.error||(r.status===404?'api/read-sticker.js is not on GitHub yet':'AI error'));
+ return j;
+}
+// keep-box that stays clear of every sticker (AI boxes can overlap a little)
+function safeKeep(keep,labels){
+ let k=keep||{x:0,y:0,w:1,h:1};const P=.015;
+ for(const o of labels||[]){const l={x:o.x-P,y:o.y-P,w:o.w+2*P,h:o.h+2*P};
+  if(Math.min(k.x+k.w,l.x+l.w)<=Math.max(k.x,l.x)||Math.min(k.y+k.h,l.y+l.h)<=Math.max(k.y,l.y))continue;
+  const c=[{x:k.x,y:k.y,w:l.x-k.x,h:k.h},{x:l.x+l.w,y:k.y,w:k.x+k.w-l.x-l.w,h:k.h},{x:k.x,y:k.y,w:k.w,h:l.y-k.y},{x:k.x,y:l.y+l.h,w:k.w,h:k.y+k.h-l.y-l.h}].filter(r=>r.w>.08&&r.h>.08);
+  if(!c.length)return null;k=c.sort((a,b)=>b.w*b.h-a.w*a.h)[0]}
+ const c01=v=>Math.min(1,Math.max(0,v)),x=c01(k.x),y=c01(k.y);
+ return {x,y,w:Math.min(1-x,c01(k.w)),h:Math.min(1-y,c01(k.h))};
+}
+function cropBlob(url,b){return new Promise((ok,no)=>{const im=new Image();
+ im.onload=()=>{const W=im.naturalWidth,H=im.naturalHeight,sx=b.x*W,sy=b.y*H,sw=b.w*W,sh=b.h*H,k=Math.min(1,1800/Math.max(sw,sh)),c=document.createElement('canvas');
+  c.width=Math.round(sw*k);c.height=Math.round(sh*k);c.getContext('2d').drawImage(im,sx,sy,sw,sh,0,0,c.width,c.height);c.toBlob(x=>x?ok(x):no(new Error('Could not crop the photo')),'image/jpeg',.92)};
+ im.onerror=()=>no(new Error('This image type is not supported'));im.src=url})}
+function bindCrop(cr,st,redraw){
+ let dg=null;const cb=cr.querySelector('.cbox');
+ cr.addEventListener('pointerdown',e=>{const h=e.target.dataset&&e.target.dataset.h;if(!h&&!cb.contains(e.target))return;e.preventDefault();
+  const r=cr.getBoundingClientRect();dg={h:h||'move',sx:e.clientX,sy:e.clientY,b:{...st.box},W:r.width,H:r.height};try{cr.setPointerCapture(e.pointerId)}catch(x){}});
+ cr.addEventListener('pointermove',e=>{if(!dg)return;e.preventDefault();const dx=(e.clientX-dg.sx)/dg.W,dy=(e.clientY-dg.sy)/dg.H,b={...dg.b},M=.08;
+  if(dg.h==='move'){b.x=Math.min(1-b.w,Math.max(0,b.x+dx));b.y=Math.min(1-b.h,Math.max(0,b.y+dy))}
+  else{if(dg.h.includes('w')){const nx=Math.min(b.x+b.w-M,Math.max(0,b.x+dx));b.w+=b.x-nx;b.x=nx}
+   if(dg.h.includes('e'))b.w=Math.min(1-b.x,Math.max(M,b.w+dx));
+   if(dg.h.includes('n')){const ny=Math.min(b.y+b.h-M,Math.max(0,b.y+dy));b.h+=b.y-ny;b.y=ny}
+   if(dg.h.includes('s'))b.h=Math.min(1-b.y,Math.max(M,b.h+dy))}
+  st.box=b;st.manual=true;redraw()});
+ const end=()=>{dg=null};cr.addEventListener('pointerup',end);cr.addEventListener('pointercancel',end);
+}
+const pc=v=>(v*100).toFixed(3)+'%';
+// opens the crop screen; resolves {blob,info} or null if cancelled
+function cropPhoto(file){return new Promise(resolve=>{
+ const url=URL.createObjectURL(file),st={box:{x:0,y:0,w:1,h:1},auto:null,info:null,manual:false};let done=false;
+ const fin=v=>{if(done)return;done=true;resolve(v);setTimeout(()=>URL.revokeObjectURL(url),2000)};
+ modal('Cut out the sticker',`<div class="cropwrap"><div class="crop" id="crop"><img id="crop-img" alt="Zoomed-out photo"><div id="clabs"></div><div class="cbox" id="cbox"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div></div></div>
+  <p class="sm" id="crop-msg" style="margin:10px 0 0">Finding the sticker and cutting it out…</p>
+  <div class="row" style="gap:8px;margin-top:6px"><button type="button" class="btn ghost" data-crop="full">Use whole photo</button><button type="button" class="btn ghost" data-crop="auto" hidden>Back to auto crop</button></div>`,
+ {submit:'Use this crop',onOpen:f=>{
+   const m=$('#modal'),prev=m.onclick;m.onclick=e=>{if(e.target===m)fin(null);if(prev)prev(e)};
+   m.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>fin(null)));
+   const cr=f.querySelector('#crop'),cb=f.querySelector('#cbox'),msg=f.querySelector('#crop-msg'),ab=f.querySelector('[data-crop=auto]');
+   const redraw=()=>{const b=st.box;Object.assign(cb.style,{left:pc(b.x),top:pc(b.y),width:pc(b.w),height:pc(b.h)})};
+   f.querySelector('#crop-img').src=url;redraw();bindCrop(cr,st,redraw);
+   f.querySelector('[data-crop=full]').onclick=()=>{st.box={x:0,y:0,w:1,h:1};st.manual=true;redraw()};
+   ab.onclick=()=>{if(st.auto){st.box={...st.auto};redraw()}};
+   aiSticker(file).then(r=>{if(done)return;st.info=r;
+     f.querySelector('#clabs').innerHTML=(r.labels||[]).map(l=>`<b style="left:${pc(l.x)};top:${pc(l.y)};width:${pc(l.w)};height:${pc(l.h)}"></b>`).join('');
+     const k=safeKeep(r.keep,r.labels);if(k){st.auto=k;ab.hidden=false;if(!st.manual){st.box={...k};redraw()}}
+     const read=[r.design_no&&'Design '+esc(r.design_no),r.gsm&&'GSM '+fnum(r.gsm),r.width&&'Width '+fnum(r.width)+(r.width_unit?' '+r.width_unit:'')].filter(Boolean).join(' · ');
+     msg.innerHTML=r.found?`<b>Sticker found</b> (red dashed box) and cut out.${read?' Read from it: <b>'+read+'</b>.':''} Drag the white corners to adjust.`:'No sticker found. Cropped to the fabric. Drag the white corners to adjust.';
+   }).catch(e=>{if(done)return;msg.textContent='Auto-crop did not work ('+(e.message||e)+'). Drag the white corners to cut out the sticker yourself.'});
+  },
+  onSubmit:async()=>{busy(true,'Cropping…');try{const blob=await cropBlob(url,st.box);busy(false);closeModal();fin({blob,info:st.info})}catch(e){busy(false);toast(e.message||String(e),true)}return false}});
+})}
+// fills empty fields from what the AI read on the sticker
+function stickerFill(info,ids){
+ if(!info)return;const got=[];const put=(id,v,lab)=>{const el=$('#'+id);if(el&&v!=null&&v!==''&&!el.value.trim()){el.value=v;got.push(lab)}};
+ let w=info.width;if(w&&info.width_unit&&info.width_unit!==WU()){w=WU()==='inch'&&info.width_unit==='cm'?Math.round(w/2.54*10)/10:WU()==='cm'&&info.width_unit==='inch'?Math.round(w*2.54*10)/10:w}
+ if(ids.no)put(ids.no,info.design_no,'design no.');put(ids.gsm,info.gsm,'GSM');put(ids.wid,w,'width'+(w!==info.width?` (${fnum(info.width)} ${info.width_unit} → ${fnum(w)} ${WU()})`:''));
+ if(ids.no&&info.design_no){const typed=$('#'+ids.no).value.trim();if(typed&&typed.toLowerCase()!==String(info.design_no).toLowerCase())toast(`Careful: the sticker says design ${info.design_no}, but ${typed} is typed.`,true)}
+ if(got.length)toast('Filled '+got.join(', ')+' from the sticker. Please check.');
+ if(ids.no&&$('#'+ids.no).oninput)$('#'+ids.no).oninput();
+}
+let QA={file:null,url:null,z:null,zurl:null};
+document.addEventListener('change',async e=>{const t=e.target;if(!t.dataset||!t.dataset.z2file)return;const f=t.files[0];t.value='';if(!f)return;
+ const d=S.designs.find(x=>x.id===t.dataset.z2file);if(!d)return;const r=await cropPhoto(f);if(!r)return;
+ try{busy(true,'Uploading zoomed-out photo…');const url=await api.upload(r.blob,1800,.85);const patch={id:d.id,swatch2_url:url};
+  const i=r.info||{};if(!(+d.gsm>0)&&i.gsm)patch.gsm=i.gsm;
+  if(!(+d.width>0)&&i.width)patch.width=i.width_unit&&i.width_unit!==WU()?(WU()==='inch'?Math.round(i.width/2.54*10)/10:Math.round(i.width*2.54*10)/10):i.width;
+  await api.save('des',patch);busy(false);
+  if(i.design_no&&String(i.design_no).toLowerCase()!==String(d.design_no).toLowerCase())toast(`Saved. Careful: the sticker says design ${i.design_no}, not ${d.design_no}.`,true);
+  else toast('Zoomed-out photo saved'+(patch.gsm||patch.width?' · GSM/width filled from the sticker':''));route()}
+ catch(err){busy(false);toast(friendly(err),true)}});
 function vCatAdd(id){
  const c=cat(id);if(!c)return '<p>Catalog not found.</p>';if(!canEdit())return '<p>You have view-only access.</p>';
- QA={file:null,url:null};
+ QA={file:null,url:null,z:null,zurl:null};
  return `<div class="narrow"><a class="back" href="#c-${id}">‹ Back to ${esc(c.name)}</a>
  <div class="panel bigform" style="margin-top:4px"><h1>Add new design</h1><p class="mut" style="margin:4px 0 0">Adding to: <b>${esc(c.name)}</b></p>
- <label class="pick" for="qa-photo"><span id="qa-box"><span id="qa-txt">Tap here to take or choose a photo<br><span class="sm mut" style="font-weight:400">Clean A4 swatch on the floor, good light</span></span></span></label>
- <input type="file" id="qa-photo" accept="image/*" hidden>
+ <div class="qa2"><div><p class="qh">1. Close-up <span>· texture</span></p><label class="pick" for="qa-photo"><span id="qa-box"><span id="qa-txt">Tap to take or choose<br><span class="sm mut" style="font-weight:400">Close, sharp, good light</span></span></span></label></div>
+ <div><p class="qh">2. Zoomed-out <span>· optional</span></p><label class="pick" for="qa-photo2"><span id="qa-box2">Tap to take or choose<br><span class="sm mut" style="font-weight:400">Whole swatch. The sticker is cut out for the PDF${S.noSwatch2?'':' and read to fill the fields'}</span></span></label></div></div>
+ <input type="file" id="qa-photo" accept="image/*" hidden><input type="file" id="qa-photo2" accept="image/*" hidden>
  <label for="qa-no">Design number</label><input id="qa-no" autocomplete="off" autocapitalize="characters" placeholder="e.g. 3160" list="dl-alldes">
  <div class="hint" id="qa-hint"></div>
  <div class="grid" style="grid-template-columns:1fr 1fr;gap:12px"><div><label for="qa-gsm">GSM</label><input id="qa-gsm" type="number" inputmode="decimal" step="any" placeholder="e.g. 180"></div>
@@ -1090,7 +1190,11 @@ function vCatAdd(id){
 }
 function bindCatAdd(){
  const inp=$('#qa-photo');if(!inp)return;
- inp.onchange=()=>{const f=inp.files[0];if(!f)return;QA.file=f;if(QA.url)URL.revokeObjectURL(QA.url);QA.url=URL.createObjectURL(f);$('#qa-box').innerHTML=`<img src="${QA.url}" alt=""><span>Tap to change photo</span>`};
+ inp.onchange=()=>{const f=inp.files[0];if(!f)return;QA.file=f;if(QA.url)URL.revokeObjectURL(QA.url);QA.url=URL.createObjectURL(f);$('#qa-box').innerHTML=`<img src="${QA.url}" alt=""><span>Tap to change</span>`};
+ const inp2=$('#qa-photo2');inp2.onchange=async()=>{const f=inp2.files[0];inp2.value='';if(!f)return;
+  if(S.noSwatch2)return toast('Run swatch2.sql in Supabase first, then refresh.',true);
+  const r=await cropPhoto(f);if(!r)return;QA.z=r;if(QA.zurl)URL.revokeObjectURL(QA.zurl);QA.zurl=URL.createObjectURL(r.blob);
+  $('#qa-box2').innerHTML=`<img src="${QA.zurl}" alt=""><span>Tap to change</span>`;stickerFill(r.info,{no:'qa-no',gsm:'qa-gsm',wid:'qa-wid'})};
  $('#qa-no').oninput=()=>{const d=desByNo($('#qa-no').value),h=$('#qa-hint');
   if(!d){h.innerHTML=$('#qa-no').value.trim()?'New design. It will be added to the design library.':'';return}
   h.innerHTML=`Already in the design library${d.swatch_url?' with a catalog photo':''}. ${d.swatch_url?'Photo is optional.':'Add a photo.'}`;
@@ -1107,10 +1211,12 @@ async function quickSave(cid,next){
  let usePhoto=!!QA.file;
  if(d&&d.swatch_url&&QA.file){const a=await ask(`Design ${d.design_no} already has a catalog photo`,`<div class="two"><div><p class="sm mut" style="margin:0 0 4px">Saved photo</p><img src="${esc(d.swatch_url)}" alt="" style="width:100%;border-radius:8px"></div><div><p class="sm mut" style="margin:0 0 4px">New photo</p><img src="${QA.url}" alt="" style="width:100%;border-radius:8px"></div></div>`,[{k:'new',t:'Use the new photo',cls:'pri'},{k:'old',t:'Keep the saved photo'}]);if(!a)return;usePhoto=a==='new'}
  try{
-  let url=null;if(usePhoto){busy(true,'Uploading photo…');url=await api.upload(QA.file,1600,.82)}
+  let url=null;if(usePhoto){busy(true,'Uploading close-up…');url=await api.upload(QA.file,1600,.82)}
+  let url2=null;if(QA.z){busy(true,'Uploading zoomed-out photo…');url2=await api.upload(QA.z.blob,1800,.85)}
   busy(true,'Saving…');
-  if(d)d=await api.save('des',{id:d.id,gsm,width:wid,...(url?{swatch_url:url}:{})});
-  else d=await api.save('des',{design_no:dn,gsm,width:wid,swatch_url:url});
+  const ph={...(url?{swatch_url:url}:{}),...(url2?{swatch2_url:url2}:{})};
+  if(d)d=await api.save('des',{id:d.id,gsm,width:wid,...ph});
+  else d=await api.save('des',{design_no:dn,gsm,width:wid,swatch_url:url,...ph});
   const pos=Math.max(-1,...S.citems.filter(i=>i.catalog_id===cid).map(i=>i.position))+1;
   await api.save('citem',{catalog_id:cid,design_id:d.id,position:pos});
   busy(false);fillLists();toast(`Saved ✓ ${d.design_no}`);
@@ -1163,12 +1269,20 @@ async function loadImg(url){
  return {dataUrl,w:dims.w,h:dims.h,fmt:/png/i.test(blob.type)?'PNG':'JPEG'};
 }
 const fitBox=(img,bx,by,bw,bh)=>{const r=Math.min(bw/img.w,bh/img.h),w=img.w*r,h=img.h*r;return {x:bx+(bw-w)/2,y:by+(bh-h)/2,w,h}};
+// two photos in one box: side by side or stacked, whichever shows them bigger (cap = room for a caption under each)
+function pair(A,B,bx,gap,cap){
+ const side=[{x:bx.x,y:bx.y,w:(bx.w-gap)/2,h:bx.h-cap},{x:bx.x+(bx.w+gap)/2,y:bx.y,w:(bx.w-gap)/2,h:bx.h-cap}];
+ const hh=(bx.h-gap)/2-cap,stack=[{x:bx.x,y:bx.y,w:bx.w,h:hh},{x:bx.x,y:bx.y+hh+cap+gap,w:bx.w,h:hh}];
+ const area=L=>[A,B].reduce((s,im,k)=>{const f=fitBox(im,L[k].x,L[k].y,L[k].w,L[k].h);return s+f.w*f.h},0);
+ const L=area(stack)>area(side)*1.05?stack:side;return [{...L[0],img:A},{...L[1],img:B}];
+}
 async function buildPdf(c,items,layout){
  const {jsPDF}=window.jspdf;const doc=new jsPDF({unit:'mm',format:'a4',compress:true});
  const W=210,H=297,M=15,BR=[162,0,19],INK=[31,31,31],GREY=[107,107,107],LINE=[226,226,229],PALE=[246,246,247];
  const company=CFG.COMPANY||'',u=WU(),K=CFG.CATALOG;
- const imgs=[];
- for(let i=0;i<items.length;i++){busy(true,`Preparing photo ${i+1} of ${items.length}…`);imgs.push(await loadImg(items[i].d.swatch_url))}
+ const imgs=[],imgs2=[];
+ for(let i=0;i<items.length;i++){busy(true,`Preparing photos ${i+1} of ${items.length}…`);imgs.push(await loadImg(items[i].d.swatch_url));
+  let z=null;if(items[i].d.swatch2_url){try{z=await loadImg(items[i].d.swatch2_url)}catch(e){}}imgs2.push(z)}
  let logo=null;try{logo=await loadImg($('#biglogo').src)}catch(e){}
  busy(true,'Building PDF…');
  const put=(img,b)=>{const f=fitBox(img,b.x,b.y,b.w,b.h);doc.addImage(img.dataUrl,img.fmt,f.x,f.y,f.w,f.h,undefined,'FAST');doc.setDrawColor(...LINE);doc.setLineWidth(.3);doc.rect(f.x,f.y,f.w,f.h)};
@@ -1193,7 +1307,10 @@ async function buildPdf(c,items,layout){
   doc.setDrawColor(...LINE);doc.setLineWidth(.3);doc.line(M,17,W-M,17)};
  if(layout==='one'){
   items.forEach((it,i)=>{doc.addPage();header();const d=it.d;
-   doc.setFillColor(...PALE);doc.rect(M,24,W-2*M,200,'F');put(imgs[i],{x:M+4,y:28,w:W-2*M-8,h:192});
+   doc.setFillColor(...PALE);doc.rect(M,24,W-2*M,200,'F');
+   if(imgs2[i]){const [a,b]=pair(imgs2[i],imgs[i],{x:M+4,y:28,w:W-2*M-8,h:186},6,7);put(imgs2[i],a);put(imgs[i],b);
+    doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(...GREY);[[a,'FULL VIEW'],[b,'CLOSE-UP']].forEach(([r,t])=>{const f=fitBox(r.img,r.x,r.y,r.w,r.h);doc.text(t,f.x+f.w/2,f.y+f.h+4.5,{align:'center',charSpace:.6})})}
+   else put(imgs[i],{x:M+4,y:28,w:W-2*M-8,h:192});
    doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...GREY);doc.text('DESIGN NO.',M,240,{charSpace:.8});
    doc.setFont('helvetica','bold');doc.setFontSize(24);doc.setTextColor(...INK);doc.text(doc.splitTextToSize(String(d.design_no),90)[0],M,252);
    const specs=[['GSM',fnum(d.gsm)],['WIDTH',`${fnum(d.width)} ${u}`]];
@@ -1205,7 +1322,8 @@ async function buildPdf(c,items,layout){
   const gap=8,cw=(W-2*M-gap)/2,ch=124,ih=100;
   items.forEach((it,i)=>{const k=i%4;if(k===0){doc.addPage();header()}
    const x=M+(k%2)*(cw+gap),y=24+Math.floor(k/2)*(ch+6),d=it.d;
-   doc.setFillColor(...PALE);doc.rect(x,y,cw,ih,'F');put(imgs[i],{x:x+2,y:y+2,w:cw-4,h:ih-4});
+   doc.setFillColor(...PALE);doc.rect(x,y,cw,ih,'F');
+   if(imgs2[i]){const [a,b]=pair(imgs2[i],imgs[i],{x:x+2,y:y+2,w:cw-4,h:ih-4},3,0);put(imgs2[i],a);put(imgs[i],b)}else put(imgs[i],{x:x+2,y:y+2,w:cw-4,h:ih-4});
    doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(...INK);doc.text(doc.splitTextToSize(String(d.design_no),cw)[0],x,y+ih+9);
    doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...GREY);doc.text(`GSM ${fnum(d.gsm)}   ·   Width ${fnum(d.width)} ${u}`,x,y+ih+15.5)});
  }
@@ -1242,6 +1360,7 @@ async function makePdf(id){
 async function catAction(a,t){
  const id=t.dataset.id;
  try{
+  if(a==='z2del'){const r=await ask('Remove the zoomed-out photo?','<p style="margin:0">The close-up photo stays.</p>',[{k:'y',t:'Yes, remove',cls:'danger'},{k:'n',t:'No'}]);if(r!=='y')return;await api.save('des',{id,swatch2_url:null});toast('Removed');route();return}
   if(a==='new')return modal('Create new catalog',fld('cname','Catalog name','','text','required placeholder="e.g. November 2026 Collection" autocomplete="off"'),
    {submit:'Create',onSubmit:async v=>{const n=v.cname.trim();if(!n){toast('Please type a name.',true);return false}const r=await api.save('cat',{name:n});closeModal();location.hash='c-'+r.id;return false}});
   if(a==='rename'){const c=cat(id);return modal('Rename catalog',fld('cname','Catalog name',c.name,'text','required autocomplete="off"'),{submit:'Save',onSubmit:async v=>{const n=v.cname.trim();if(!n){toast('Please type a name.',true);return false}await api.save('cat',{id,name:n});toast('Renamed')}})}
