@@ -20,7 +20,10 @@ Vocabulary on these cards:
 - Disc / chain / pattern = pattern notation such as 1-0/1-2, 2-3/1-0 or 00-77. Keep it exactly as written.
 - Threading such as "1 in 1 out", "6 in 1 out", "Full", "Plain"/"Plane". Keep the wording.
 - Yarn is written like "150/144 Roto FD", "50/24 SD", "80/72 Roto FD", "70 lycra". Keep the wording; denier = the first number.
-- CPC = courses per cm. GSM = grams per square metre.
+- CPC = courses per cm. On these cards CPC is usually written as "Cross", "Corss", "Crs" or "Course" (e.g. "Corss = 21.00" means cpc 21). GSM may be written "GSM", "G.S.M" or "Gsm".
+- Writers spell English the Gujarati way: "Jan"/"Yarn" = yarn, "Tharading"/"Thareding" = threading, "Beem"/"Bim" = beam/tar, "Pana"/"Panna" = width, "Tansan"/"Tension" = tension, "Ful dal"/"Full dull" = FD, "Sami dal" = SD, "Rol pana" = roll width, "On M/C" = on-machine width.
+- When one line covers several bars (e.g. "L1+L2 = 6 in 1 out" or "L1+L2 = 420 tar"), copy that value to EACH of those bars.
+- Threading: copy it character for character, keeping brackets, repeat multipliers and trailing parts. Example: "(1 in 1 out x15) 30 out" must stay exactly that, never shortened to "1 in 1 out".
 - On mach / machine width = width on the machine in inches. Roll / finish width = finished roll width in inches.
 - Chadti / quality = metres per kg. Gauge written as E28, 28G etc. Beam / beams = number of section beams.
 - Notes may be in Gujarati, Hindi or English. Put the original in "notes" and an English translation in "notes_en".
