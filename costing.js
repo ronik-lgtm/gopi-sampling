@@ -17,14 +17,28 @@ function denierOf(name){
   const m=String(name||'').match(/^\s*(\d+(?:\.\d+)?)\s*(?:d\b|den|\/|\s|$)/i);
   return m?Number(m[1]):null;
 }
-function threadFrac(t){
-  const s=String(t||'').trim().toLowerCase();
+// Threading as written on Gopi cards. Counts guides IN (threaded) and OUT (empty) in one repeat.
+//  "6 in 1 out"                -> 6 in / 7          "Plain" / "Full"  -> all in
+//  "(1 in 1 out x15) 30 out"   -> (1+1)x15 then 30 out = 15 in / 60   (x15 repeats everything before it in the bracket)
+//  "2 in 2 out, 1 in 3 out"    -> 3 in / 8
+function threadParse(t){
+  let s=String(t||'').toLowerCase().replace(/[×*]/g,'x').replace(/\[|\{/g,'(').replace(/\]|\}/g,')').trim();
   if(!s)return null;
-  if(/^(plain|plane|full|all in)/.test(s))return 1;
-  const m=s.match(/(\d+)\s*in\s*(\d+)\s*out/);
-  if(m){const a=+m[1],b=+m[2];return a+b?a/(a+b):null}
-  return null;
+  if(/^(plain|plane|full|all\s*in)/.test(s))return {in:1,out:0};
+  const tk=s.match(/\(|\)|x\s*\d+|\d+(?:\.\d+)?\s*(?:in|out)|\d+/g);if(!tk)return null;
+  let i=0;
+  const group=()=>{let a={in:0,out:0};
+    while(i<tk.length){const w=tk[i];
+      if(w==='('){i++;const g=group();if(tk[i]===')')i++;a.in+=g.in;a.out+=g.out}
+      else if(w===')')break;
+      else if(/^x/.test(w)){const k=+w.slice(1).trim();a={in:a.in*k,out:a.out*k};i++}
+      else{const m=w.match(/^(\d+(?:\.\d+)?)\s*(in|out)$/);if(m)a[m[2]]+=+m[1];i++}}
+    return a};
+  const r=group();
+  return r.in+r.out>0?r:null;
 }
+function threadFrac(t){const r=threadParse(t);return r&&r.in+r.out?r.in/(r.in+r.out):null}
+const threadSay=t=>{const r=threadParse(t);return !r?'':r.out===0?'all guides in':`${r.in} in of every ${r.in+r.out} guides`};
 function customWidths(s){return String(s||'').split(/[+,\s]+/).map(Number).filter(x=>x>0)}
 
 function calc(raw){
@@ -112,7 +126,7 @@ function checks(i,o,{onmc,roll,gsm,cpc,gauge,machine}){
       sections=ref||null;
       const bad=imp.filter(x=>ref&&Math.abs(x.s/ref-1)>0.1);
       bad.forEach(x=>{const exp=Math.round(needles*x.b.frac/ref);
-        C.push({lv:'warn',t:`${x.b.bar}: threading "${x.b.threading}" implies ~${exp} tar at ${ref} section beams, but card says ${x.b.tar}. One of them is wrong.`})});
+        C.push({lv:'warn',t:`${x.b.bar}: threading "${x.b.threading}" (read as ${threadSay(x.b.threading)}) implies ~${exp} tar at ${ref} section beams, but card says ${x.b.tar}. One of them is wrong.`})});
       if(!bad.length&&imp.length>1)C.push({lv:'ok',t:`Threading and tar agree: ${ref} section beams per panna at E${gauge}.`});
     }
   }
