@@ -255,6 +255,8 @@ const css=`
 .cbars td{padding:3px 4px;vertical-align:middle}
 .cbars td:first-child{font-weight:600;color:var(--char);width:30px}
 .cbars input{padding:7px 8px}
+.cbars select{width:100%;min-width:150px;padding:7px 6px;font:inherit;font-size:14px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+.ycell input{margin-top:4px}
 .cbars .w-y{width:28%}.cbars .w-n{width:12.5%}.cbars .w-t{width:16%}
 .big-price{font-size:30px;font-weight:700;letter-spacing:-.02em;color:var(--brand);font-variant-numeric:tabular-nums}
 .rline{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid #F0F0F1;font-variant-numeric:tabular-nums}
@@ -389,7 +391,7 @@ function vForm(mode,id){
     <div class="panel"><h2>Bars</h2><p class="sm mut" style="margin:4px 0 8px">Tar = ends per section beam. Tension = runner length (mm / 480 courses). Leave unused bars blank.</p>
      <table class="cbars"><thead><tr><th></th><th class="w-y">Yarn</th><th class="w-n">Denier</th><th class="w-n">Tar</th><th class="w-n">Tension</th><th class="w-t">Threading</th><th class="w-n">Rate ₹</th></tr></thead><tbody>
      ${I.bars.map((b,k)=>`<tr><td>${b.bar}</td>
-      <td><input name="yarn_${k}" list="dl-cyarn" value="${esc(b.yarn)}" aria-label="${b.bar} yarn"></td>
+      <td class="ycell">${yarnCell(k,b)}</td>
       <td><input name="denier_${k}" type="number" step="any" inputmode="decimal" value="${esc(fv(b.denier))}" placeholder="auto" aria-label="${b.bar} denier"></td>
       <td><input name="tar_${k}" type="number" step="any" inputmode="decimal" value="${esc(fv(b.tar))}" aria-label="${b.bar} tar"></td>
       <td><input name="tension_${k}" type="number" step="any" inputmode="decimal" value="${esc(fv(b.tension))}" aria-label="${b.bar} tension"></td>
@@ -481,6 +483,48 @@ function refreshForm(){
     if(d&&!s.inputs.gsm&&d.gsm){f.elements.gsm.value=d.gsm}
   }
 }
+// yarn picker: record yarns, + add new to record, or one-time "other"
+const NEWY='__new',OTHY='__other';
+function yarnOpts(cur){
+  const y=yarnByName(cur),sel=y?y.name:cur?OTHY:'';
+  const ys=CS.yarns.slice().sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+  return `<option value="" ${sel===''?'selected':''}>— Pick yarn —</option>`+
+    ys.map(x=>{const r=curRate(x.id);return `<option value="${esc(x.name)}" ${sel===x.name?'selected':''}>${esc(x.name)}${r?' · ₹'+fv(r.rate):''}</option>`}).join('')+
+    `<option value="${NEWY}">+ Add new yarn to record…</option><option value="${OTHY}" ${sel===OTHY?'selected':''}>Other (one time)…</option>`;
+}
+function yarnCell(k,b){
+  const other=!!b.yarn&&!yarnByName(b.yarn);
+  return `<select name="ysel_${k}" aria-label="${b.bar} yarn">${yarnOpts(b.yarn)}</select><input name="yarn_${k}" value="${esc(b.yarn)}" placeholder="Type yarn (one time)" aria-label="${b.bar} yarn name" ${other?'':'hidden'}>`;
+}
+// keep the picker in step when yarn text is filled by code (AI recipe, saved costing)
+// loose match for AI-read names: "80/72 Roto Ful dal" -> "80/72 Roto FD"
+const ynorm=n=>String(n||'').toLowerCase().replace(/ful+\s*d[ua]l+|full\s*dull|\bfd\b/g,'fd').replace(/s[ae]mi\s*d[ua]l+|\bsd\b/g,'sd').replace(/brig?h?t|\bbr\b/g,'br').replace(/rot+o/g,'roto').replace(/polye?s?t?e?r?|poly/g,'').replace(/[^a-z0-9/]/g,'');
+const yarnLoose=n=>{const y=yarnByName(n);if(y)return y;const t=ynorm(n);if(!t)return null;const m=CS.yarns.filter(x=>ynorm(x.name)===t);return m.length===1?m[0]:null};
+function syncYarnSel(f,k){const sel=f.elements['ysel_'+k],inp=f.elements['yarn_'+k];if(!sel||!inp)return;
+  const y=yarnLoose(inp.value);if(y)inp.value=y.name;sel.innerHTML=yarnOpts(inp.value);if(y)inp.value=y.name;inp.hidden=!(inp.value&&!y)}
+function pickYarn(sel){
+  const f=sel.form,k=sel.name.split('_')[1],inp=f.elements['yarn_'+k],den=f.elements['denier_'+k],rate=f.elements['rate_'+k],v=sel.value,prev=inp.value;
+  if(v===NEWY){sel.innerHTML=yarnOpts(prev);return addYarnInline(f,k)}
+  if(v===OTHY){if(yarnByName(prev))inp.value='';inp.hidden=false;rate.dataset.auto='1';inp.focus();onYarn(inp);return}
+  inp.value=v;inp.hidden=true;den.value='';rate.dataset.auto='1';onYarn(inp);
+}
+function addYarnInline(f,k){
+  const fld=G().fld;
+  G().modal('Add new yarn to record',`${fld('name','Yarn quality (as written on cards)','','text','required placeholder="e.g. 80/72 Roto FD"')}
+   ${fld('denier','Denier (blank = read from name)','','number','step="any"')}
+   ${fld('rate','Current rate ₹/kg ex-GST','','number','step="any" required')}
+   <p class="sm mut" style="margin:0">It is saved in Yarn rates and can be picked in every costing.</p>`,
+   {submit:'Add yarn',onSubmit:async v=>{
+     const name=v.name.trim();if(!name)throw new Error('Enter the yarn name');
+     if(CS.yarns.some(x=>x.name.toLowerCase()===name.toLowerCase()))throw new Error('This yarn is already in the list. Pick it from the menu.');
+     if(v.rate===''||isNaN(Number(v.rate)))throw new Error('Enter the rate');
+     const saved=await db.save('y',{name,denier:v.denier===''?denierOf(name):Number(v.denier)});
+     await db.save('r',{yarn_id:saved.id,rate:Number(v.rate),effective_on:G().today()});
+     G().closeModal();
+     BARS.forEach((_,j)=>{const s2=f.elements['ysel_'+j],i2=f.elements['yarn_'+j];if(s2&&j!==+k)s2.innerHTML=yarnOpts(i2.value)});
+     const sel=f.elements['ysel_'+k];sel.innerHTML=yarnOpts(saved.name);sel.value=saved.name;pickYarn(sel);refreshForm();
+     G().toast('Yarn added to record');return false}});
+}
 function onYarn(el){
   const k=el.name.split('_')[1],f=el.form,y=yarnByName(el.value);
   const den=f.elements['denier_'+k],rate=f.elements['rate_'+k];
@@ -495,7 +539,7 @@ function fillFrom(rec){
   if(rec.quality&&!f.elements.name.value)f.elements.name.value=rec.quality;
   const bars=(rec.bars||[]).filter(b=>b.yarn||b.tar||b.tension);
   BARS.forEach((_,k)=>{const b=bars[k]||{};['yarn','denier','tar','tension','threading'].forEach(x=>{const el=f.elements[x+'_'+k];if(el)el.value=b[x]??''});
-    const rt=f.elements['rate_'+k];if(rt){rt.value='';rt.dataset.auto='1'}if(b.yarn)onYarn(f.elements['yarn_'+k])});
+    const rt=f.elements['rate_'+k];if(rt){rt.value='';rt.dataset.auto='1'}syncYarnSel(f,k);if(b.yarn)onYarn(f.elements['yarn_'+k])});
   refreshForm();
   const msg=[];if(bars.length>BARS.length)msg.push(`the card has ${bars.length} bars; only the first ${BARS.length} were filled`);
   const noRate=bars.slice(0,BARS.length).filter(b=>b.yarn&&!yarnByName(b.yarn)).map(b=>b.yarn);if(noRate.length)msg.push('no rate saved for: '+noRate.join(', '));
@@ -716,7 +760,7 @@ document.addEventListener('input',e=>{
   if(/^yarn_/.test(e.target.name))onYarn(e.target);
   refreshForm();
 });
-document.addEventListener('change',e=>{const t=e.target;if(t.closest&&t.closest('#cform')&&(t.tagName==='SELECT'||t.type==='radio'||t.type==='date'))refreshForm()});
+document.addEventListener('change',e=>{const t=e.target;if(t.name&&/^ysel_/.test(t.name)&&t.closest('#cform'))pickYarn(t);if(t.closest&&t.closest('#cform')&&(t.tagName==='SELECT'||t.type==='radio'||t.type==='date'))refreshForm()});
 
 /* ================= PUBLIC ================= */
 window.Costing={
