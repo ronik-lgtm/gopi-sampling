@@ -374,10 +374,8 @@ function vForm(mode,id){
    <div>
     <div class="panel"><h2>Card</h2><div class="grid">
       ${f('design_no','Design no.',s.design_no,'list="dl-cdes" required','text')}
-      ${f('name','Quality name',s.name,'placeholder="optional"','text')}
-      ${f('customer','Customer',s.customer,'placeholder="optional"','text')}
       ${f('costed_on','Date',s.costed_on,'','date')}
-    </div><div id="cread" style="margin-top:12px"></div><div id="cphoto" class="cphoto"></div></div>
+    </div><input type="hidden" name="name" value="${esc(s.name||'')}"><input type="hidden" name="customer" value="${esc(s.customer||'')}"><div id="cread" style="margin-top:12px"></div><div id="cphoto" class="cphoto"></div></div>
 
     <div class="panel"><h2>Construction</h2><div class="grid">
       ${f('cpc','CPC (courses)',I.cpc)}

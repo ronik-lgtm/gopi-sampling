@@ -863,9 +863,6 @@ function desModal(d,pre){
  SLOT={};d=d||{};
  modal(d.id?`Edit design ${d.design_no}`:'Add design',`
  <div class="grid">${fld('design_no','Design no.',d.design_no||'','text','required autocomplete="off" placeholder="e.g. 3160"')}${fld('developed_on','Developed on',d.developed_on||today(),'date')}</div>
- ${fld('dname','Short description',d.name||'','text','placeholder="e.g. Powernet floral, 2-bar jacquard"')}
- <div class="grid">${fld('dgsm','GSM',d.gsm??'','number','inputmode="decimal" step="any"')}${fld('dwid','Width ('+esc(WU())+')',d.width??'','number','inputmode="decimal" step="any"')}</div>
- <div><label for="f-dnotes">Notes</label><textarea id="f-dnotes" name="dnotes">${esc(d.notes||'')}</textarea></div>
  ${d.id?'':`<div><label>Recipe card photos</label><div class="two">${slotHTML('front','Front')}${slotHTML('back','Back')}</div></div>
  <div><label>Catalog photo (clean A4 swatch, optional)</label><div class="two">${slotHTML('swatch','Catalog photo')}</div></div>
  <div class="grid"><div><label for="f-lkp">Link to sample program (optional)</label><select id="f-lkp" name="lkp"><option value="">Not linked</option>${S.programs.slice().sort((a,b)=>b.program_no-a.program_no).map(x=>`<option value="${x.id}" ${pre&&pre.id===x.id?'selected':''}>#${esc(x.program_no)} ${esc(x.name)}</option>`).join('')}</select></div>
@@ -875,7 +872,7 @@ function desModal(d,pre){
    if(UPL){toast('Wait for the photo to finish uploading',true);return false}
    const dn=v.design_no.trim();if(!dn){toast('Enter the design number',true);return false}
    const clash=desByNo(dn);if(clash&&clash.id!==d.id){toast(`Design ${dn} is already in the library`,true);return false}
-   const row={design_no:dn,developed_on:v.developed_on||null,name:v.dname.trim(),notes:v.dnotes.trim(),gsm:num(v.dgsm),width:num(v.dwid)};
+   const row={design_no:dn,developed_on:v.developed_on||null};
    let r;
    if(d.id){r=await api.save('des',{id:d.id,...row});const p=linked(r);if(p&&r.link_type==='primary'&&p.design_no!==dn)await api.save('prog',{id:p.id,design_no:dn})}
    else{r=await api.save('des',{...row,front_url:SLOT.front||null,back_url:SLOT.back||null,swatch_url:SLOT.swatch||null});if(v.lkp)await linkDesign(r,prog(v.lkp),v.lkt)}
