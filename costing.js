@@ -225,6 +225,9 @@ const rateNow=name=>{const y=yarnByName(name);const r=y&&curRate(y.id);return r?
 const folderById=id=>CS.folders.find(f=>f.id===id);
 const foldersOf=s=>(s.folder_ids||[]).map(folderById).filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
 const sheetsIn=fid=>CS.sheets.filter(s=>(s.folder_ids||[]).includes(fid));
+const keyNo=v=>String(v??'').trim().toLowerCase();
+const otherFor=(no,except)=>CS.sheets.find(x=>x.id!==except&&keyNo(x.design_no)===keyNo(no));
+const dupGroups=()=>{const m=new Map();CS.sheets.forEach(s=>{const k=keyNo(s.design_no);m.set(k,[...(m.get(k)||[]),s])});return [...m.values()].filter(g=>g.length>1)};
 const sortedFolders=()=>CS.folders.slice().sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
 async function setFolders(s,ids){
   ids=[...new Set(ids)];const old=(s.folder_ids||[]).filter(folderById);
@@ -306,7 +309,10 @@ function foldersPanel(){
 }
 function vList(){
   if(CS.missing)return `<div class="row"><h1>Costing</h1></div>${setupPanel()}`;
-  return header('sheets')+foldersPanel()+`<div class="row" style="margin-top:22px"><h2>All costings</h2></div><div style="margin-top:10px"><input id="cq" type="search" placeholder="Search design no., quality, customer…" value="${esc(CS.q)}" aria-label="Search costings"></div><div id="clst">${listBody()}</div>`;
+  const dg=dupGroups();
+  const dupBox=dg.length?`<div class="panel" style="background:var(--warnbg);border-color:#F3D9A8;margin-top:14px"><b>One costing per design.</b> ${dg.length===1?'This design has':'These designs have'} more than one costing. Tap to choose which to keep:
+   <div class="row" style="gap:8px;margin-top:10px">${dg.map(g=>`<button class="btn" data-cx="dupfix" data-id="${esc(g[0].design_no)}">${esc(g[0].design_no)} · ${g.length} costings</button>`).join('')}</div></div>`:'';
+  return header('sheets')+dupBox+foldersPanel()+`<div class="row" style="margin-top:22px"><h2>All costings</h2></div><div style="margin-top:10px"><input id="cq" type="search" placeholder="Search design no., quality, customer…" value="${esc(CS.q)}" aria-label="Search costings"></div><div id="clst">${listBody()}</div>`;
 }
 function vFolder(id){
   const f=folderById(id);if(!f)return '<p>Folder not found. <a href="#costing">Back</a></p>';
@@ -353,7 +359,7 @@ function vForm(mode,id){
   }
   CS.prefill=null;
   s.inputs={...DEF,...s.inputs,bars:padBars(s.inputs.bars)};
-  FORM={id:mode==='edit'?id:null,sheet:s};
+  FORM={id:(mode==='edit'||mode==='rep')?id:null,sheet:s};
   const I=s.inputs;
   const f=(name,lab,val,extra='',type='number')=>`<div><label for="cf-${name}">${lab}</label><input id="cf-${name}" name="${name}" type="${type}" ${type==='number'?'step="any" inputmode="decimal"':''} value="${esc(fv(val))}" ${extra}></div>`;
   const radio=(name,val,lab,cur)=>`<label><input type="radio" name="${name}" value="${val}" ${cur===val?'checked':''}>${lab}</label>`;
@@ -496,6 +502,30 @@ function fillFrom(rec){
   if(!(bars.some(b=>b.tension)))msg.push('tension is missing on the card');
   G().toast(msg.length?'Filled. Check: '+msg.join('; '):'Filled from the card. Check the numbers, then save.',!!msg.length);
 }
+// a design can have only one costing: offer to replace the existing one
+function clashModal(s,ex){
+  const r=ex.result||{};
+  G().modal(`Design ${s.design_no} already has a costing`,`<p style="margin:0">Only one costing per design is kept. The existing one is dated <b>${G().fd(ex.costed_on)}</b>${ex.name?` (${esc(ex.name)})`:''}, selling <b>${rs(r.selling)}</b>.</p>
+   <p style="margin:10px 0 0">Replace it with what you just entered? Its folders are kept.</p>
+   <p class="sm" style="margin:10px 0 0"><a href="#cost-${ex.id}" onclick="GK.closeModal()">Open the existing costing instead</a></p>`,
+   {submit:'Replace existing costing',onSubmit:async()=>{
+     const ids=[...new Set([...(ex.folder_ids||[]),...(FORM.sheet.folder_ids||[]),...(CS.newFolder?[CS.newFolder]:[])])].filter(folderById);
+     const row={id:ex.id,design_no:s.design_no,design_id:(G().desByNo(s.design_no)||{}).id||null,name:s.name,customer:s.customer,costed_on:s.costed_on,notes:s.notes,inputs:s.inputs,result:slim(calc(s.inputs)),updated_at:new Date().toISOString(),...(CS.noFolders?{}:{folder_ids:ids})};
+     if(FORM.id&&FORM.id!==ex.id)await db.remove('c',FORM.id); // edited costing renamed onto an existing design
+     const saved=await db.save('c',row);CS.newFolder=null;FORM=null;G().toast('Costing replaced');location.hash='cost-'+saved.id;return true}});
+}
+// clean-up for designs that already have more than one costing
+function dupFixModal(no){
+  const g=CS.sheets.filter(x=>keyNo(x.design_no)===keyNo(no)).sort((a,b)=>String(b.updated_at||b.created_at).localeCompare(String(a.updated_at||a.created_at)));
+  if(g.length<2)return;
+  G().modal(`Design ${g[0].design_no}: keep one costing`,`<p class="sm mut" style="margin:0">Choose the costing to keep. The others are deleted; their folders move to the one you keep.</p>
+   <div class="cpick">${g.map((x,k)=>{const r=x.result||{},st=staleBars(x).length;return `<label><input type="radio" name="keep" value="${x.id}" ${k?'':'checked'}><span><b>${rs(r.selling)}</b> selling${r.discount?` · quote ${rs(r.quote)}`:''}<br><span class="sm mut">${esc(x.name||'')}${x.customer?' · '+esc(x.customer):''} · RMC ${rs(r.rmc)}${st?' · <span style="color:#9A6700">old yarn rates</span>':''}</span></span><span class="sm mut">${G().fd(x.costed_on)}<br><a href="#cost-${x.id}" onclick="GK.closeModal()">open</a></span></label>`}).join('')}</div>`,
+   {submit:'Keep selected, delete the others',onSubmit:async v=>{
+     const keep=g.find(x=>x.id===v.keep);if(!keep)throw new Error('Choose one to keep');
+     if(!CS.noFolders)await setFolders(keep,[...(keep.folder_ids||[]),...g.flatMap(x=>x.folder_ids||[])].filter(folderById));
+     for(const x of g)if(x.id!==keep.id)await db.remove('c',x.id);
+     G().toast(`Kept 1 costing for ${keep.design_no}, deleted ${g.length-1}`);return true}});
+}
 async function saveForm(btn){
   const s=readForm(),r=calc(s.inputs);
   if(!r.ok)return G().toast('Fill the missing fields first',true);
@@ -505,6 +535,8 @@ async function saveForm(btn){
     // fill denier from yarn name where left blank, so saved data is complete
     s.inputs.bars=s.inputs.bars.filter(b=>b.yarn||b.tar||b.tension).map(b=>({...b,denier:b.denier===''?(yarnByName(b.yarn)?.denier??denierOf(b.yarn)):b.denier}));
     const d=G().desByNo(s.design_no);
+    const ex=otherFor(s.design_no,FORM.id);
+    if(ex){btn.disabled=false;return clashModal(s,ex)}
     const row={design_no:s.design_no,design_id:d?d.id:null,name:s.name,customer:s.customer,costed_on:s.costed_on,notes:s.notes,inputs:s.inputs,result:slim(calc(s.inputs)),updated_at:new Date().toISOString()};
     if(FORM.id)row.id=FORM.id;
     else if(!CS.noFolders){const ids=(FORM.sheet.folder_ids||[]).filter(folderById);if(CS.newFolder&&folderById(CS.newFolder))ids.push(CS.newFolder);row.folder_ids=[...new Set(ids)]}
@@ -522,7 +554,7 @@ function vSheet(id){
   <p class="mut sm" style="margin:6px 0 0">${G().fd(s.costed_on)}${s.customer?' · '+esc(s.customer):''}${s.created_by?' · by '+esc(s.created_by):''}</p>
   ${CS.noFolders?'':`<div class="fpills" style="margin-top:8px;align-items:center">${foldersOf(s).map(f=>`<a class="pill" href="#cost-f-${f.id}" style="text-decoration:none">${esc(f.name)}</a>`).join('')}<button class="btn ghost" data-cx="sfold" data-id="${s.id}" style="padding:3px 10px;font-size:12px">${foldersOf(s).length?'Change folders':'+ Add to folder'}</button></div>`}
   ${st.length?`<div class="chk warn" style="margin-top:12px"><i>!</i><span>This costing uses rates that differ from today's: ${st.map(b=>`${esc(b.yarn)} ${b.rate} → ${rateNow(b.yarn)}`).join(', ')}. <a href="#cost-rep-${s.id}">Re-price at today's rates</a></span></div>`:''}
-  <div class="row" style="margin-top:14px"><a class="btn" href="#cost-edit-${s.id}">Edit</a><a class="btn" href="#cost-dup-${s.id}">Duplicate</a><a class="btn" href="#cost-rep-${s.id}">Re-price at today's rates</a><button class="btn pri" data-cx="pdf" data-id="${s.id}">Quote PDF</button><button class="btn ghost danger" data-cx="del" data-id="${s.id}">Delete</button></div>
+  <div class="row" style="margin-top:14px"><a class="btn" href="#cost-edit-${s.id}">Edit</a><a class="btn" href="#cost-dup-${s.id}" title="Copy these inputs for a different design number">Copy for another design</a><a class="btn" href="#cost-rep-${s.id}">Re-price at today's rates</a><button class="btn pri" data-cx="pdf" data-id="${s.id}">Quote PDF</button><button class="btn ghost danger" data-cx="del" data-id="${s.id}">Delete</button></div>
   <div class="kpis">${tile('Selling ₹/kg',rs(r.selling))}${r.discount?tile(`Quote (less ${r.discount}%)`,rs(r.quote)):''}${tile('RMC',rs(r.rmc))}${tile('Conversion / kg',rs(r.conv))}${tile('Production / month',kgs(r.production))}${tile('Monthly conversion',lakh(r.monthly))}</div>
   <div class="cgrid">
    <div>
@@ -656,6 +688,7 @@ function onClick(e){
   if(a==='cfill'||a==='cai'){const f=document.getElementById('cform'),d=G().desByNo(f.elements.design_no.value);if(!d)return;
     if(a==='cfill')return fillFrom(d.recipe);
     (async()=>{try{G().busy(true,'Reading the card with AI…');const nd=await G().aiReadAndStore(d);G().busy(false);const ph=document.getElementById('cphoto');if(ph)ph.dataset.k='';fillFrom(nd.recipe)}catch(e){G().busy(false);G().toast(e.message||String(e),true)}})();return}
+  if(a==='dupfix')return dupFixModal(id);
   if(a==='fnew')return folderModal(null);
   if(a==='fren')return folderModal(folderById(id));
   if(a==='fadd')return pickModal(folderById(id));
