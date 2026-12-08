@@ -1273,8 +1273,30 @@ function vCatPdf(id){
  <h1>Make PDF</h1><p class="mut" style="margin:4px 0 0">${ok.length} design${ok.length===1?'':'s'}${its.length>ok.length?` · ${its.length-ok.length} left out (missing photo, GSM or width)`:''} · choose a layout</p>
  <label class="choice on" data-lay="one"><input type="radio" name="lay" checked><span class="mini one"><div></div><div></div></span><span><b>1 design per page</b><br><span class="mut">Big photo, best for showing texture</span></span></label>
  <label class="choice" data-lay="four"><input type="radio" name="lay"><span class="mini four"><div></div><div></div><div></div><div></div></span><span><b>4 designs per page</b><br><span class="mut">Fewer pages, quick overview</span></span></label>
+ <h2 style="margin-top:22px">Rates</h2>
+ <div class="chips" style="margin-top:6px"><button type="button" class="chip ${S.rateMode?'':'on'}" data-rt="0">Without rates</button><button type="button" class="chip ${S.rateMode?'on':''}" data-rt="1">With greige rates (Rs/kg)</button></div>
+ <div id="ratebox" ${S.rateMode?'':'hidden'} style="margin-top:10px"><p class="sm mut" style="margin:0 0 8px">Filled from Costing where available (selling, rounded). Type or change any rate; leave blank to show no rate for that design.</p>
+ <div class="panel" style="margin-top:0;padding:6px 14px">${ok.map(i=>{const v=catRateGet(id,i.d);return `<div class="row" style="padding:8px 0;border-bottom:1px solid #F0F0F1;flex-wrap:nowrap"><span class="dno">${esc(i.d.design_no)}</span><span class="sp"></span><span class="sm mut" data-rsrc="${i.d.id}" style="text-align:right">${rateSrc(i.d,v)}</span><input data-rate="${i.d.id}" data-cid="${id}" type="number" inputmode="decimal" step="any" placeholder="Rs/kg" value="${v??''}" style="width:110px;text-align:right" aria-label="Rate for ${esc(i.d.design_no)}"></div>`}).join('')}</div></div>
  <div class="stack" style="margin-top:20px"><button class="btn ok big" data-ca="pdfgo" data-id="${id}" ${ok.length?'':'disabled'}>Create PDF</button></div></div>`;
 }
+/* catalogue rates: typed values are remembered per catalogue in this browser; blanks fall back to Costing */
+const RK=cid=>'gk-catrates-'+cid;
+function catRates(cid){try{return JSON.parse(localStorage.getItem(RK(cid))||'{}')}catch(e){return {}}}
+function catRateGet(cid,d){const t=catRates(cid);if(d.id in t)return t[d.id];const c=S.costRates&&S.costRates[String(d.design_no).trim().toLowerCase()];return c??null}
+function rateSrc(d,v){const c=S.costRates&&S.costRates[String(d.design_no).trim().toLowerCase()];if(!S.costRates)return S.role==='admin'?'Loading costing…':'';
+ return c==null?'Not in costing':(v!=null&&+v!==c?`Costing: ${c}`:'From costing')}
+async function loadCostRates(cid){
+ if(!S.costRates)S.costRates=(S.role==='admin'&&window.Costing&&Costing.rates)?await Costing.rates():{};
+ if(!location.hash.startsWith('#cpdf-'+cid))return;
+ catItems(cid).filter(i=>catReady(i.d)).forEach(i=>{const inp=document.querySelector(`[data-rate="${i.d.id}"]`),src=document.querySelector(`[data-rsrc="${i.d.id}"]`);if(!inp)return;
+  const t=catRates(cid);if(!(i.d.id in t)&&inp.value===''){const c=S.costRates[String(i.d.design_no).trim().toLowerCase()];if(c!=null)inp.value=c}
+  if(src)src.textContent=rateSrc(i.d,inp.value===''?null:inp.value)});
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-rt]');if(!b)return;S.rateMode=b.dataset.rt==='1';
+ document.querySelectorAll('[data-rt]').forEach(x=>x.classList.toggle('on',x===b));const box=$('#ratebox');if(box)box.hidden=!S.rateMode});
+document.addEventListener('input',e=>{const t=e.target;if(!t.dataset||!t.dataset.rate)return;const cid=t.dataset.cid,r=catRates(cid);
+ r[t.dataset.rate]=t.value===''?null:Number(t.value);try{localStorage.setItem(RK(cid),JSON.stringify(r))}catch(x){}
+ const d=S.designs.find(x=>x.id===t.dataset.rate),src=document.querySelector(`[data-rsrc="${t.dataset.rate}"]`);if(d&&src)src.textContent=rateSrc(d,t.value===''?null:t.value)});
 async function loadImg(url){
  const res=await fetch(url);if(!res.ok)throw new Error('A photo could not be loaded. Check the internet and try again.');
  const blob=await res.blob();
@@ -1290,7 +1312,7 @@ function pair(A,B,bx,gap,cap){
  const area=L=>[A,B].reduce((s,im,k)=>{const f=fitBox(im,L[k].x,L[k].y,L[k].w,L[k].h);return s+f.w*f.h},0);
  const L=area(stack)>area(side)*1.05?stack:side;return [{...L[0],img:A},{...L[1],img:B}];
 }
-async function buildPdf(c,items,layout){
+async function buildPdf(c,items,layout,rates){
  const {jsPDF}=window.jspdf;const doc=new jsPDF({unit:'mm',format:'a4',compress:true});
  const W=210,H=297,M=15,BR=[162,0,19],INK=[31,31,31],GREY=[107,107,107],LINE=[226,226,229],PALE=[246,246,247];
  const company=CFG.COMPANY||'',u=WU(),K=CFG.CATALOG;
@@ -1326,8 +1348,10 @@ async function buildPdf(c,items,layout){
   doc.setFont('helvetica','normal');doc.setTextColor(...GREY);doc.text(doc.splitTextToSize(c.name,110)[0],W-M,13,{align:'right'});
   doc.setDrawColor(...LINE);doc.setLineWidth(.3);doc.line(M,17,W-M,17)};
  const specs=d=>[['GSM',fnum(d.gsm)],['WIDTH',`${fnum(d.width)} ${u}`]];
+ const rateOf=d=>rates&&rates[d.id]!=null?`Rs ${Math.round(rates[d.id]).toLocaleString('en-IN')}/kg`:null;
  const foot=()=>{doc.setDrawColor(...LINE);doc.setLineWidth(.3);doc.line(M,282,W-M,282);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...GREY);
-  doc.text(doc.splitTextToSize([company,...(K.CONTACT_LINES||[])].filter(Boolean).join('   ·   '),150)[0],M,289)};
+  doc.text(doc.splitTextToSize([company,...(K.CONTACT_LINES||[])].filter(Boolean).join('   ·   '),rates?110:150)[0],M,289);
+  if(rates)doc.text('Rates: greige, per kg, ex-mill, GST extra',W-M-14,289,{align:'right'})};
  if(layout==='one'){
   items.forEach((it,i)=>{doc.addPage();const d=it.d,z=imgs2[i],cu=imgs[i],HH=z?196:206;
    putCover(z||cu,0,0,W,HH);
@@ -1344,9 +1368,12 @@ async function buildPdf(c,items,layout){
    doc.setFontSize(36);doc.setTextColor(...INK);doc.text(doc.splitTextToSize(String(d.design_no),tw)[0],x,y+14);let yy=y+14;
    if(d.name){doc.setFont('helvetica','normal');doc.setFontSize(10.5);doc.setTextColor(...GREY);doc.text(doc.splitTextToSize(String(d.name),tw)[0],x,yy+8);yy+=8}
    doc.setFillColor(...BR);doc.rect(x,yy+6,14,1.2,'F');
-   specs(d).forEach(([lab,val],k)=>{const sx=x+k*Math.min(42,tw/2);
+   const rt=rateOf(d),wide=tw>=130,sp=[...specs(d),...(rt&&wide?[['GREIGE RATE',rt]]:[])];
+   sp.forEach(([lab,val],k)=>{const sx=x+k*Math.min(42,tw/2);
     doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(...GREY);doc.text(lab,sx,yy+18,{charSpace:1.2});
-    doc.setFont('helvetica','bold');doc.setFontSize(17);doc.setTextColor(...INK);doc.text(val,sx,yy+27)});
+    doc.setFont('helvetica','bold');doc.setFontSize(17);doc.setTextColor(...(lab==='GREIGE RATE'?BR:INK));doc.text(val,sx,yy+27)});
+   if(rt&&!wide){doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(...GREY);doc.text('GREIGE RATE',x,yy+36,{charSpace:1.2});
+    doc.setFont('helvetica','bold');doc.setFontSize(17);doc.setTextColor(...BR);doc.text(rt,x,yy+44)}
    foot()});
  }else{
   const gap=6,cw=(W-2*M-gap)/2,ch=(282-24-gap)/2-2,ih=ch-19;
@@ -1356,8 +1383,9 @@ async function buildPdf(c,items,layout){
    if(z){const s2=32,ix=x+cw-s2-4,iy=y+ih-s2-4;doc.setFillColor(255,255,255);doc.rect(ix-1.5,iy-1.5,s2+3,s2+3,'F');putCover(cu,ix,iy,s2,s2)}
    doc.setFillColor(...BR);doc.rect(x,y+ih,cw,1.1,'F');
    doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(...INK);doc.text(doc.splitTextToSize(String(d.design_no),cw/2)[0],x,y+ih+9);
-   doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(...GREY);
-   if(d.name)doc.text(doc.splitTextToSize(String(d.name),cw)[0],x,y+ih+15);
+   doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(...GREY);const rt=rateOf(d);
+   if(d.name)doc.text(doc.splitTextToSize(String(d.name),rt?cw*.55:cw)[0],x,y+ih+15);
+   if(rt){doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(...BR);doc.text(rt,x+cw,y+ih+15.5,{align:'right'})}
    doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...INK);doc.text(`${fnum(d.gsm)} GSM  ·  ${fnum(d.width)} ${u}`,x+cw,y+ih+9,{align:'right'})});
  }
  /* back page */
@@ -1377,8 +1405,9 @@ let PDF=null;
 async function makePdf(id){
  if(!window.jspdf){toast('The PDF tool did not load. Check the internet and refresh the page.',true);return}
  const c=cat(id),its=catItems(id).filter(i=>catReady(i.d)),lay=document.querySelector('.choice.on')?.dataset.lay||'one';
+ let rates=null;if(S.rateMode){rates={};its.forEach(i=>{const inp=document.querySelector(`[data-rate="${i.d.id}"]`),v=inp&&inp.value!==''?Number(inp.value):null;if(v!=null&&isFinite(v))rates[i.d.id]=v})}
  try{
-  const doc=await buildPdf(c,its,lay);busy(false);
+  const doc=await buildPdf(c,its,lay,rates);busy(false);
   const name=`${CFG.COMPANY||'Catalog'} - ${c.name}`.replace(/[\\/:*?"<>|]+/g,'-')+'.pdf';
   const blob=doc.output('blob');if(PDF&&PDF.url)URL.revokeObjectURL(PDF.url);
   PDF={name,blob,url:URL.createObjectURL(blob),file:new File([blob],name,{type:'application/pdf'}),n:its.length};
@@ -1430,7 +1459,7 @@ function route(){
  else if(h==='bulk'){key='library';app.innerHTML=vBulk();bindBulk()}
  else if(h.startsWith('cadd-')){key='catalogs';app.innerHTML=vCatAdd(h.slice(5));bindCatAdd()}
  else if(h.startsWith('cpick-')){key='catalogs';if(S.pickFor!==h){S.pickSel=new Set();S.cpq='';S.pickFor=h}app.innerHTML=vCatPick(h.slice(6))}
- else if(h.startsWith('cpdf-')){key='catalogs';app.innerHTML=vCatPdf(h.slice(5))}
+ else if(h.startsWith('cpdf-')){key='catalogs';app.innerHTML=vCatPdf(h.slice(5));loadCostRates(h.slice(5))}
  else if(h.startsWith('c-')){key='catalogs';app.innerHTML=vCatalog(h.slice(2))}
  else if(h.startsWith('d-')){key='library';app.innerHTML=vDesign(h.slice(2));bindDesign(h.slice(2))}
  else if(h==='users')app.innerHTML=vUsers();

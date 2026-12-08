@@ -831,6 +831,9 @@ document.addEventListener('change',e=>{const t=e.target;if(t.name&&/^ysel_/.test
 /* ================= PUBLIC ================= */
 window.Costing={
   calc,denierOf,threadFrac,
+  // design no. (lower-case) -> selling Rs/kg rounded to the rupee, for catalogue rate lists
+  async rates(){try{if(!CS.loaded)await db.load()}catch(e){return {}}if(CS.missing)return {};
+    const m={};CS.sheets.forEach(s=>{const v=(s.result||{}).selling;if(v!=null&&isFinite(v))m[String(s.design_no).trim().toLowerCase()]=Math.round(v)});return m},
   async load(){injectCss();try{await db.load()}catch(e){CS.missing=true}},
   editing:()=>/^#cost-(new|edit|dup|rep)/.test(location.hash),
   route(h,app){
