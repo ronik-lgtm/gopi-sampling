@@ -257,6 +257,7 @@ details.pc summary{cursor:pointer;color:var(--brand);font-weight:500;margin-top:
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 <script src="costing.js"></script>
+<script src="stock.js"></script>
 </head>
 <body>
 <header class="top">
@@ -267,9 +268,11 @@ details.pc summary{cursor:pointer;color:var(--brand);font-weight:500;margin-top:
 <nav id="nav" hidden>
   <a href="#home" data-n="home">Dashboard</a>
   <a href="#programs" data-n="programs">Programs</a>
-  <a href="#library" data-n="library">Design library</a>
   <a href="#new" data-n="new" id="navNew">New program</a>
+  <a href="#library" data-n="library">Design library</a>
+  <a href="#stock" data-n="stock">Sample stock</a>
   <a href="#mill" data-n="mill">Mill tracker</a>
+  <a href="#office" data-n="office">Sent to office</a>
   <a href="#catalogs" data-n="catalogs">Catalogs</a>
   <a href="#costing" data-n="costing" id="navCost" hidden>Costing</a>
   <a href="#users" data-n="users" id="navUsers" hidden>Users</a>
@@ -632,6 +635,12 @@ function dispHTML(d,withProg){
    ${d.instructions?`<div class="sm">${esc(d.instructions)}</div>`:''}${d.remarks?`<div class="sm mut">${esc(d.remarks)}</div>`:''}</div>
   ${canEdit()?(d.received_on?`<button class="btn ghost" data-a="recv" data-d="${d.id}">Edit</button>`:`<button class="btn pri" data-a="recv" data-d="${d.id}">Mark received</button>`):''}
  </div></div>`;
+}
+// earlier program-based mill entries, shown under the new Mill tracker
+function oldMill(){
+ if(!S.dispatches.length)return '';
+ const ds=S.dispatches.slice().sort((a,b)=>a.sent_on<b.sent_on?1:-1);
+ return `<details class="panel"><summary style="cursor:pointer;font-weight:600">Earlier entries by program · ${ds.length}</summary><div style="margin-top:8px">${ds.map(d=>dispHTML(d,true)).join('')}</div></details>`;
 }
 function vMill(){
  const ds=S.dispatches.slice().sort((a,b)=>a.sent_on<b.sent_on?1:-1);
@@ -1407,7 +1416,7 @@ function route(){
  else if(h.startsWith('edit-')){key='programs';app.innerHTML=vForm(h.slice(5));bindForm(h.slice(5))}
  else if(h==='new'){app.innerHTML=vForm(null);bindForm(null)}
  else if(h==='programs')app.innerHTML=vList();
- else if(h==='mill')app.innerHTML=vMill();
+ else if(h==='stock'||h==='mill'||h==='office'){if(window.Stock)Stock.route(h,app);else app.innerHTML='<div class="panel">stock.js is missing. Upload it to GitHub next to index.html.</div>'}
  else if(h==='library')app.innerHTML=vLib();
  else if(h==='catalogs')app.innerHTML=vCatalogs();
  else if(h==='bulk'){key='library';app.innerHTML=vBulk();bindBulk()}
@@ -1485,7 +1494,7 @@ async function boot(){
   if(!DEMO)setInterval(async()=>{if(!$('#modal').hidden||!$('#busy').hidden||/^#(edit|new|cadd|cpick|cpdf|bulk|cost-(new|edit|dup|rep))/.test(location.hash))return;try{await api.loadAll();if(S.role==='admin'&&window.Costing)await Costing.load();fillLists();route()}catch(e){}},120000);
  }catch(e){$('#app').innerHTML=`<div class="panel"><h2>Could not start</h2><p>${esc(e.message||e)}</p></div>`}
 }
-window.GK={S,CFG,DEMO,esc,fd,today,toast,modal,closeModal,fld,canEdit,desByNo,aiReadAndStore,busy,get sb(){return sb}};
+window.GK={S,CFG,DEMO,oldMill,esc,fd,today,toast,modal,closeModal,fld,canEdit,desByNo,aiReadAndStore,busy,get sb(){return sb}};
 boot();
 }
 </script>
