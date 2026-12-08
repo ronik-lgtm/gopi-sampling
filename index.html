@@ -1122,6 +1122,11 @@ function cropBlob(url,b){return new Promise((ok,no)=>{const im=new Image();
  im.onload=()=>{const W=im.naturalWidth,H=im.naturalHeight,sx=b.x*W,sy=b.y*H,sw=b.w*W,sh=b.h*H,k=Math.min(1,1800/Math.max(sw,sh)),c=document.createElement('canvas');
   c.width=Math.round(sw*k);c.height=Math.round(sh*k);c.getContext('2d').drawImage(im,sx,sy,sw,sh,0,0,c.width,c.height);c.toBlob(x=>x?ok(x):no(new Error('Could not crop the photo')),'image/jpeg',.92)};
  im.onerror=()=>no(new Error('This image type is not supported'));im.src=url})}
+// close-up made from the zoomed-out photo: a square from the middle of the kept area
+function closeBlob(url,b,frac=.45){return new Promise((ok,no)=>{const im=new Image();
+ im.onload=()=>{const W=im.naturalWidth,H=im.naturalHeight,side=frac*Math.min(b.w*W,b.h*H),cx=(b.x+b.w/2)*W,cy=(b.y+b.h/2)*H,k=Math.min(1,1600/side),c=document.createElement('canvas');
+  c.width=c.height=Math.round(side*k);c.getContext('2d').drawImage(im,cx-side/2,cy-side/2,side,side,0,0,c.width,c.height);c.toBlob(x=>x?ok(x):no(new Error('Could not make the close-up')),'image/jpeg',.92)};
+ im.onerror=()=>no(new Error('This image type is not supported'));im.src=url})}
 function bindCrop(cr,st,redraw){
  let dg=null;const cb=cr.querySelector('.cbox');
  cr.addEventListener('pointerdown',e=>{const h=e.target.dataset&&e.target.dataset.h;if(!h&&!cb.contains(e.target))return;e.preventDefault();
@@ -1158,7 +1163,7 @@ function cropPhoto(file){return new Promise(resolve=>{
      msg.innerHTML=r.found?`<b>Sticker found</b> (red dashed box) and cut out.${read?' Read from it: <b>'+read+'</b>.':''} Drag the white corners to adjust.`:'No sticker found. Cropped to the fabric. Drag the white corners to adjust.';
    }).catch(e=>{if(done)return;msg.textContent='Auto-crop did not work ('+(e.message||e)+'). Drag the white corners to cut out the sticker yourself.'});
   },
-  onSubmit:async()=>{busy(true,'Cropping…');try{const blob=await cropBlob(url,st.box);busy(false);closeModal();fin({blob,info:st.info})}catch(e){busy(false);toast(e.message||String(e),true)}return false}});
+  onSubmit:async()=>{busy(true,'Cropping…');try{const blob=await cropBlob(url,st.box),close=await closeBlob(url,st.box);busy(false);closeModal();fin({blob,close,info:st.info})}catch(e){busy(false);toast(e.message||String(e),true)}return false}});
 })}
 // fills empty fields from what the AI read on the sticker
 function stickerFill(info,ids){
@@ -1173,6 +1178,7 @@ let QA={file:null,url:null,z:null,zurl:null};
 document.addEventListener('change',async e=>{const t=e.target;if(!t.dataset||!t.dataset.z2file)return;const f=t.files[0];t.value='';if(!f)return;
  const d=S.designs.find(x=>x.id===t.dataset.z2file);if(!d)return;const r=await cropPhoto(f);if(!r)return;
  try{busy(true,'Uploading zoomed-out photo…');const url=await api.upload(r.blob,1800,.85);const patch={id:d.id,swatch2_url:url};
+  if(!d.swatch_url&&r.close)patch.swatch_url=await api.upload(r.close,1600,.85);
   const i=r.info||{};if(!(+d.gsm>0)&&i.gsm)patch.gsm=i.gsm;
   if(!(+d.width>0)&&i.width)patch.width=i.width_unit&&i.width_unit!==WU()?(WU()==='inch'?Math.round(i.width/2.54*10)/10:Math.round(i.width*2.54*10)/10):i.width;
   await api.save('des',patch);busy(false);
@@ -1184,8 +1190,8 @@ function vCatAdd(id){
  QA={file:null,url:null,z:null,zurl:null};
  return `<div class="narrow"><a class="back" href="#c-${id}">‹ Back to ${esc(c.name)}</a>
  <div class="panel bigform" style="margin-top:4px"><h1>Add new design</h1><p class="mut" style="margin:4px 0 0">Adding to: <b>${esc(c.name)}</b></p>
- <div class="qa2"><div><p class="qh">1. Close-up <span>· texture</span></p><label class="pick" for="qa-photo"><span id="qa-box"><span id="qa-txt">Tap to take or choose<br><span class="sm mut" style="font-weight:400">Close, sharp, good light</span></span></span></label></div>
- <div><p class="qh">2. Zoomed-out <span>· optional</span></p><label class="pick" for="qa-photo2"><span id="qa-box2">Tap to take or choose<br><span class="sm mut" style="font-weight:400">Whole swatch. The sticker is cut out for the PDF${S.noSwatch2?'':' and read to fill the fields'}</span></span></label></div></div>
+ <div class="qa2"><div><p class="qh">1. Close-up <span>· texture</span></p><label class="pick" for="qa-photo"><span id="qa-box"><span id="qa-txt">Tap to take or choose<br><span class="sm mut" style="font-weight:400">Close, sharp, good light.<br>No close-up? Add only the zoomed-out one; we zoom into it.</span></span></span></label></div>
+ <div><p class="qh">2. Zoomed-out <span>· whole swatch</span></p><label class="pick" for="qa-photo2"><span id="qa-box2">Tap to take or choose<br><span class="sm mut" style="font-weight:400">Whole swatch. The sticker is cut out for the PDF${S.noSwatch2?'':' and read to fill the fields'}</span></span></label></div></div>
  <input type="file" id="qa-photo" accept="image/*" hidden><input type="file" id="qa-photo2" accept="image/*" hidden>
  <label for="qa-no">Design number</label><input id="qa-no" autocomplete="off" autocapitalize="characters" placeholder="e.g. 3160" list="dl-alldes">
  <div class="hint" id="qa-hint"></div>
@@ -1200,7 +1206,8 @@ function bindCatAdd(){
  const inp2=$('#qa-photo2');inp2.onchange=async()=>{const f=inp2.files[0];inp2.value='';if(!f)return;
   if(S.noSwatch2)return toast('Run swatch2.sql in Supabase first, then refresh.',true);
   const r=await cropPhoto(f);if(!r)return;QA.z=r;if(QA.zurl)URL.revokeObjectURL(QA.zurl);QA.zurl=URL.createObjectURL(r.blob);
-  $('#qa-box2').innerHTML=`<img src="${QA.zurl}" alt=""><span>Tap to change</span>`;stickerFill(r.info,{no:'qa-no',gsm:'qa-gsm',wid:'qa-wid'})};
+  $('#qa-box2').innerHTML=`<img src="${QA.zurl}" alt=""><span>Tap to change</span>`;
+  if(!QA.file){if(QA.curl)URL.revokeObjectURL(QA.curl);QA.curl=URL.createObjectURL(r.close);$('#qa-box').innerHTML=`<img src="${QA.curl}" alt=""><span>Auto close-up from photo 2<br><span class="sm mut" style="font-weight:400">Tap to use a real close-up</span></span>`}stickerFill(r.info,{no:'qa-no',gsm:'qa-gsm',wid:'qa-wid'})};
  $('#qa-no').oninput=()=>{const d=desByNo($('#qa-no').value),h=$('#qa-hint');
   if(!d){h.innerHTML=$('#qa-no').value.trim()?'New design. It will be added to the design library.':'';return}
   h.innerHTML=`Already in the design library${d.swatch_url?' with a catalog photo':''}. ${d.swatch_url?'Photo is optional.':'Add a photo.'}`;
@@ -1209,7 +1216,7 @@ function bindCatAdd(){
 async function quickSave(cid,next){
  const dn=$('#qa-no').value.trim(),gsm=num($('#qa-gsm').value),wid=num($('#qa-wid').value);
  let d=desByNo(dn);
- if(!QA.file&&!(d&&d.swatch_url))return toast('Please take or choose a photo first.',true);
+ if(!QA.file&&!QA.z&&!(d&&d.swatch_url))return toast('Please take or choose a photo first.',true);
  if(!dn)return toast('Please type the design number.',true);
  if(!(gsm>0))return toast('Please type the GSM.',true);
  if(!(wid>0))return toast('Please type the width.',true);
@@ -1218,6 +1225,7 @@ async function quickSave(cid,next){
  if(d&&d.swatch_url&&QA.file){const a=await ask(`Design ${d.design_no} already has a catalog photo`,`<div class="two"><div><p class="sm mut" style="margin:0 0 4px">Saved photo</p><img src="${esc(d.swatch_url)}" alt="" style="width:100%;border-radius:8px"></div><div><p class="sm mut" style="margin:0 0 4px">New photo</p><img src="${QA.url}" alt="" style="width:100%;border-radius:8px"></div></div>`,[{k:'new',t:'Use the new photo',cls:'pri'},{k:'old',t:'Keep the saved photo'}]);if(!a)return;usePhoto=a==='new'}
  try{
   let url=null;if(usePhoto){busy(true,'Uploading close-up…');url=await api.upload(QA.file,1600,.82)}
+  else if(QA.z&&QA.z.close&&!(d&&d.swatch_url)){busy(true,'Saving close-up…');url=await api.upload(QA.z.close,1600,.85)} // no real close-up: zoom into photo 2
   let url2=null;if(QA.z){busy(true,'Uploading zoomed-out photo…');url2=await api.upload(QA.z.blob,1800,.85)}
   busy(true,'Saving…');
   const ph={...(url?{swatch_url:url}:{}),...(url2?{swatch2_url:url2}:{})};
