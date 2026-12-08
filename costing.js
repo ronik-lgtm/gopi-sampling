@@ -238,6 +238,7 @@ function staleBars(s){return (s.inputs.bars||[]).filter(b=>{const r=rateNow(b.ya
 
 /* ================= FORMAT ================= */
 const esc=v=>G().esc(v);
+const rs0=n=>n==null||!isFinite(n)?'—':'₹'+Math.round(Number(n)).toLocaleString('en-IN');
 const rs=n=>n==null||!isFinite(n)?'—':'₹'+Number(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const kgs=n=>n==null||!isFinite(n)?'—':Math.round(n).toLocaleString('en-IN')+' kg';
 const lakh=n=>n==null||!isFinite(n)?'—':'₹'+(n/1e5).toLocaleString('en-IN',{maximumFractionDigits:2})+' L';
@@ -321,7 +322,7 @@ function vFolder(id){
   const n=sheetsIn(id).length;
   return `<a href="#costing" class="sm mut">‹ Costing</a>
   <div class="row" style="margin-top:6px"><span style="color:var(--brand);display:flex">${FOLD}</span><h1>${esc(f.name)}</h1><span class="mut">${n} costing${n===1?'':'s'}</span></div>
-  <div class="row" style="margin-top:14px"><button class="btn pri" data-cx="fadd" data-id="${f.id}">Add or remove costings</button><button class="btn" data-cx="fnewc" data-id="${f.id}">+ New costing here</button><button class="btn ghost" data-cx="fren" data-id="${f.id}">Rename</button><button class="btn ghost danger" data-cx="fdel" data-id="${f.id}">Delete folder</button></div>
+  <div class="row" style="margin-top:14px"><button class="btn pri" data-cx="fadd" data-id="${f.id}">Add or remove costings</button><button class="btn" data-cx="fnewc" data-id="${f.id}">+ New costing here</button>${n?`<button class="btn" data-cx="frate" data-id="${f.id}">Rate list PDF</button>`:''}<button class="btn ghost" data-cx="fren" data-id="${f.id}">Rename</button><button class="btn ghost danger" data-cx="fdel" data-id="${f.id}">Delete folder</button></div>
   ${n?`<div style="margin-top:14px"><input id="cq" type="search" placeholder="Search in this folder…" value="${esc(CS.q)}" aria-label="Search costings"></div>`:''}<div id="clst">${listBody()}</div>`;
 }
 function listBody(){
@@ -330,7 +331,7 @@ function listBody(){
   const rows=base.filter(s=>!q||[s.design_no,s.name,s.customer,s.notes,...foldersOf(s).map(f=>f.name)].some(v=>String(v??'').toLowerCase().includes(q)));
   if(!rows.length)return `<div class="list"><div class="empty">${base.length?'No costings match.':fid?'This folder is empty. Tap <b>Add or remove costings</b> to put costings in it.':'No costings yet. Tap + New costing and enter a recipe card.'}</div></div>`;
   return `<div class="scroll" style="margin-top:12px;background:#fff"><table class="t"><thead><tr><th>Design</th><th>Quality / customer</th><th>Date</th><th class="n">Production</th><th class="n">RMC</th><th class="n">Conv/kg</th><th class="n">Selling</th><th class="n">Quote</th></tr></thead><tbody>
-  ${rows.map(s=>{const r=s.result||{},st=staleBars(s).length;return `<tr style="cursor:pointer" data-cgo="${s.id}"><td><span class="dno">${esc(s.design_no)}</span></td><td>${esc(s.name||'')}${s.customer?`<div class="sm mut">${esc(s.customer)}</div>`:''}${st?'<div><span class="pill stale">Not at today&#39;s yarn rates</span></div>':''}${!fid&&foldersOf(s).length?`<div class="fpills">${foldersOf(s).map(f=>`<span class="pill">${esc(f.name)}</span>`).join('')}</div>`:''}</td><td class="sm">${G().fd(s.costed_on)}</td><td class="n">${kgs(r.production)}</td><td class="n">${rs(r.rmc)}</td><td class="n">${rs(r.conv)}</td><td class="n"><b>${rs(r.selling)}</b></td><td class="n">${r.discount?`${rs(r.quote)}<div class="sm mut">less ${r.discount}%</div>`:'—'}</td></tr>`}).join('')}
+  ${rows.map(s=>{const r=s.result||{},st=staleBars(s).length;return `<tr style="cursor:pointer" data-cgo="${s.id}"><td><span class="dno">${esc(s.design_no)}</span></td><td>${esc(s.name||'')}${s.customer?`<div class="sm mut">${esc(s.customer)}</div>`:''}${st?'<div><span class="pill stale">Not at today&#39;s yarn rates</span></div>':''}${!fid&&foldersOf(s).length?`<div class="fpills">${foldersOf(s).map(f=>`<span class="pill">${esc(f.name)}</span>`).join('')}</div>`:''}</td><td class="sm">${G().fd(s.costed_on)}</td><td class="n">${kgs(r.production)}</td><td class="n">${rs0(r.rmc)}</td><td class="n">${rs(r.conv)}</td><td class="n"><b>${rs0(r.selling)}</b></td><td class="n">${r.discount?`${rs(r.quote)}<div class="sm mut">less ${r.discount}%</div>`:'—'}</td></tr>`}).join('')}
   </tbody></table></div>`;
 }
 
@@ -444,13 +445,13 @@ function chkHTML(c){const ic={warn:'!',info:'i',ok:'✓'}[c.lv];return `<div cla
 function resHTML(r,I){
   const disc=r.discount;
   return `<h2>Result</h2>
-  <div style="margin-top:10px"><div class="sm mut">Selling price (greige, ex-GST)</div><div class="big-price">${rs(r.selling)}<small class="sm mut" style="font-weight:500"> /kg</small></div>
-  ${disc?`<div class="sm">Quote <b>${rs(r.quote)}</b> less ${disc}% → nets ${rs(r.selling)}</div>`:''}</div>
+  <div style="margin-top:10px"><div class="sm mut">Selling price (greige, ex-GST)</div><div class="big-price">${rs0(r.selling)}<small class="sm mut" style="font-weight:500"> /kg</small></div>
+  ${disc?`<div class="sm">Quote <b>${rs(r.quote)}</b> less ${disc}% → nets ${rs0(r.selling)}</div>`:''}</div>
   <div style="margin-top:12px">
    <div class="rline"><span>Panna</span><b>${esc(r.pannaLabel||'—')}</b></div>
    <div class="rline"><span>Chadti used</span><b>${r.chadti?r.chadti.toFixed(3):'—'}${r.chadtiGiven?'':' <small class="mut">(calculated)</small>'}</b></div>
    <div class="rline"><span>Production / month</span><b>${kgs(r.production)}</b></div>
-   <div class="rline"><span>RMC</span><b>${rs(r.rmc)}</b></div>
+   <div class="rline"><span>RMC</span><b>${rs0(r.rmc)}</b></div>
    <div class="rline"><span>Conversion / kg</span><b>${rs(r.conv)}</b></div>
    <div class="rline"><span>Monthly conversion</span><b>${lakh(r.monthly)}</b></div>
   </div>
@@ -547,7 +548,7 @@ function fillFrom(rec){
 // a design can have only one costing: offer to replace the existing one
 function clashModal(s,ex){
   const r=ex.result||{};
-  G().modal(`Design ${s.design_no} already has a costing`,`<p style="margin:0">Only one costing per design is kept. The existing one is dated <b>${G().fd(ex.costed_on)}</b>${ex.name?` (${esc(ex.name)})`:''}, selling <b>${rs(r.selling)}</b>.</p>
+  G().modal(`Design ${s.design_no} already has a costing`,`<p style="margin:0">Only one costing per design is kept. The existing one is dated <b>${G().fd(ex.costed_on)}</b>${ex.name?` (${esc(ex.name)})`:''}, selling <b>${rs0(r.selling)}</b>.</p>
    <p style="margin:10px 0 0">Replace it with what you just entered? Its folders are kept.</p>
    <p class="sm" style="margin:10px 0 0"><a href="#cost-${ex.id}" onclick="GK.closeModal()">Open the existing costing instead</a></p>`,
    {submit:'Replace existing costing',onSubmit:async()=>{
@@ -561,7 +562,7 @@ function dupFixModal(no){
   const g=CS.sheets.filter(x=>keyNo(x.design_no)===keyNo(no)).sort((a,b)=>String(b.updated_at||b.created_at).localeCompare(String(a.updated_at||a.created_at)));
   if(g.length<2)return;
   G().modal(`Design ${g[0].design_no}: keep one costing`,`<p class="sm mut" style="margin:0">Choose the costing to keep. The others are deleted; their folders move to the one you keep.</p>
-   <div class="cpick">${g.map((x,k)=>{const r=x.result||{},st=staleBars(x).length;return `<label><input type="radio" name="keep" value="${x.id}" ${k?'':'checked'}><span><b>${rs(r.selling)}</b> selling${r.discount?` · quote ${rs(r.quote)}`:''}<br><span class="sm mut">${esc(x.name||'')}${x.customer?' · '+esc(x.customer):''} · RMC ${rs(r.rmc)}${st?' · <span style="color:#9A6700">old yarn rates</span>':''}</span></span><span class="sm mut">${G().fd(x.costed_on)}<br><a href="#cost-${x.id}" onclick="GK.closeModal()">open</a></span></label>`}).join('')}</div>`,
+   <div class="cpick">${g.map((x,k)=>{const r=x.result||{},st=staleBars(x).length;return `<label><input type="radio" name="keep" value="${x.id}" ${k?'':'checked'}><span><b>${rs0(r.selling)}</b> selling${r.discount?` · quote ${rs(r.quote)}`:''}<br><span class="sm mut">${esc(x.name||'')}${x.customer?' · '+esc(x.customer):''} · RMC ${rs0(r.rmc)}${st?' · <span style="color:#9A6700">old yarn rates</span>':''}</span></span><span class="sm mut">${G().fd(x.costed_on)}<br><a href="#cost-${x.id}" onclick="GK.closeModal()">open</a></span></label>`}).join('')}</div>`,
    {submit:'Keep selected, delete the others',onSubmit:async v=>{
      const keep=g.find(x=>x.id===v.keep);if(!keep)throw new Error('Choose one to keep');
      if(!CS.noFolders)await setFolders(keep,[...(keep.folder_ids||[]),...g.flatMap(x=>x.folder_ids||[])].filter(folderById));
@@ -597,7 +598,7 @@ function vSheet(id){
   ${CS.noFolders?'':`<div class="fpills" style="margin-top:8px;align-items:center">${foldersOf(s).map(f=>`<a class="pill" href="#cost-f-${f.id}" style="text-decoration:none">${esc(f.name)}</a>`).join('')}<button class="btn ghost" data-cx="sfold" data-id="${s.id}" style="padding:3px 10px;font-size:12px">${foldersOf(s).length?'Change folders':'+ Add to folder'}</button></div>`}
   ${st.length?`<div class="chk warn" style="margin-top:12px"><i>!</i><span>This costing uses rates that differ from today's: ${st.map(b=>`${esc(b.yarn)} ${b.rate} → ${rateNow(b.yarn)}`).join(', ')}. <a href="#cost-rep-${s.id}">Re-price at today's rates</a></span></div>`:''}
   <div class="row" style="margin-top:14px"><a class="btn" href="#cost-edit-${s.id}">Edit</a><a class="btn" href="#cost-dup-${s.id}" title="Copy these inputs for a different design number">Copy for another design</a><a class="btn" href="#cost-rep-${s.id}">Re-price at today's rates</a><button class="btn pri" data-cx="pdf" data-id="${s.id}">Quote PDF</button><button class="btn ghost danger" data-cx="del" data-id="${s.id}">Delete</button></div>
-  <div class="kpis">${tile('Selling ₹/kg',rs(r.selling))}${r.discount?tile(`Quote (less ${r.discount}%)`,rs(r.quote)):''}${tile('RMC',rs(r.rmc))}${tile('Conversion / kg',rs(r.conv))}${tile('Production / month',kgs(r.production))}${tile('Monthly conversion',lakh(r.monthly))}</div>
+  <div class="kpis">${tile('Selling ₹/kg',rs0(r.selling))}${r.discount?tile(`Quote (less ${r.discount}%)`,rs(r.quote)):''}${tile('RMC',rs0(r.rmc))}${tile('Conversion / kg',rs(r.conv))}${tile('Production / month',kgs(r.production))}${tile('Monthly conversion',lakh(r.monthly))}</div>
   <div class="cgrid">
    <div>
     <div class="panel"><h2>Yarn split</h2><div class="scroll" style="margin-top:10px"><table class="t"><thead><tr><th>Bar</th><th>Yarn</th><th class="n">Den</th><th class="n">Tar</th><th class="n">Tension</th><th>Threading</th><th class="n">Share</th><th class="n">Rate</th><th class="n">₹/kg</th></tr></thead><tbody>
@@ -652,6 +653,72 @@ async function quotePdf(s,opt){
   const foot=[CFG.COMPANY,...((CFG.CATALOG&&CFG.CATALOG.CONTACT_LINES)||[])].filter(Boolean).join('  ·  ');
   doc.line(M,280,W-M,280);doc.text(foot,W/2,286,{align:'center'});
   doc.save(`Quote-${s.design_no}-${today.toISOString().slice(0,10)}.pdf`);
+}
+
+/* ================= RATE LIST (per folder / collection) ================= */
+// small JPEG thumbnail of a catalogue photo (square, centre-cropped)
+async function thumbData(url,px=320){
+  try{const b=await (await fetch(url)).blob();const u=URL.createObjectURL(b);
+    const im=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=u});
+    const s=Math.min(im.naturalWidth,im.naturalHeight),c=document.createElement('canvas');c.width=c.height=px;
+    c.getContext('2d').drawImage(im,(im.naturalWidth-s)/2,(im.naturalHeight-s)/2,s,s,0,0,px,px);URL.revokeObjectURL(u);return c.toDataURL('image/jpeg',.85)}
+  catch(e){return null}
+}
+// finished-fabric details from the catalogue section of the design library
+function catInfo(no){
+  const d=G().desByNo(no)||{},CFG=G().CFG,wu=(CFG.CATALOG&&CFG.CATALOG.WIDTH_UNIT)||'inch';
+  const gsm=+d.gsm>0?+d.gsm:null,wIn=+d.width>0?(wu==='cm'?+d.width/2.54:+d.width):null;
+  return {img:d.swatch_url||null,gsm,chadti:gsm&&wIn?39370/wIn/gsm:null};
+}
+function rateListModal(fo){
+  const fld=G().fld,n=sheetsIn(fo.id).length;
+  G().modal(`Rate list · ${fo.name}`,`<p class="sm mut" style="margin:0">${n} design${n===1?'':'s'} · selling price rounded to the rupee. Photo, GSM and chadti come from each design's catalogue details (blank if not filled).</p>
+   ${fld('title','Title on the PDF',fo.name,'text','required')}
+   ${fld('note','Extra line (optional)','','text','placeholder="e.g. Rates valid till 31 Dec"')}`,
+   {submit:'Make PDF',onSubmit:async v=>{G().busy(true,'Making rate list…');try{await rateListPdf(fo,v.title.trim()||fo.name,v.note.trim())}finally{G().busy(false)}}});
+}
+async function rateListPdf(fo,title,note){
+  const {jsPDF}=window.jspdf||{};if(!jsPDF)throw new Error('PDF library did not load. Check your internet and refresh.');
+  const CFG=G().CFG,BR=[162,0,19],INK=[28,28,30],GREY=[120,120,124];
+  const rows=sheetsIn(fo.id).slice().sort((a,b)=>String(a.design_no).localeCompare(String(b.design_no),undefined,{numeric:true}))
+    .map(s=>({no:String(s.design_no),rate:(s.result||{}).selling,...catInfo(s.design_no)}));
+  for(const r of rows)r.data=r.img?await thumbData(r.img):null;
+  const doc=new jsPDF({unit:'mm',format:'a4'});const W=210,H=297,M=16;
+  const head=first=>{
+    const logo=document.getElementById('biglogo');
+    if(first){
+      if(logo&&logo.naturalWidth){const h=22,w=h*logo.naturalWidth/logo.naturalHeight;try{doc.addImage(logo.src,'PNG',M,12,w,h)}catch(e){}}
+      doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.setTextColor(...BR);doc.text('RATE LIST',W-M,16,{align:'right',charSpace:1.4});
+      doc.setFontSize(20);doc.setTextColor(...INK);doc.text(doc.splitTextToSize(title,120)[0],W-M,26,{align:'right'});
+      doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...GREY);
+      doc.text(new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}),W-M,32,{align:'right'});
+      doc.setFillColor(...BR);doc.rect(M,39,W-2*M,1.1,'F');
+      doc.setFontSize(9);doc.text(['Rates in Rs per kg · greige fabric · ex-mill Surat · GST extra',note].filter(Boolean).join('   ·   '),M,46);
+      return 52;
+    }
+    doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...BR);doc.text(CFG.COMPANY||'',M,14);
+    doc.setFont('helvetica','normal');doc.setTextColor(...GREY);doc.text(title,W-M,14,{align:'right'});doc.setDrawColor(225);doc.line(M,17,W-M,17);return 22;
+  };
+  const X={ph:M,no:M+30,gsm:M+82,ch:M+112,rate:W-M};
+  const th=y=>{doc.setFillColor(246,246,247);doc.rect(M,y,W-2*M,8,'F');doc.setFont('helvetica','bold');doc.setFontSize(7.5);doc.setTextColor(...GREY);
+    doc.text('PHOTO',X.ph+2,y+5.4,{charSpace:.6});doc.text('DESIGN NO.',X.no,y+5.4,{charSpace:.6});doc.text('GSM',X.gsm,y+5.4,{charSpace:.6});doc.text('CHADTI (MTR/KG)',X.ch,y+5.4,{charSpace:.6});doc.text('RATE (RS/KG)',X.rate-2,y+5.4,{align:'right',charSpace:.6});return y+8};
+  let y=th(head(true));const RH=27;
+  rows.forEach((r,i)=>{
+    if(y+RH>H-20){doc.addPage();y=th(head(false))}
+    if(i%2){doc.setFillColor(251,251,251);doc.rect(M,y,W-2*M,RH,'F')}
+    if(r.data){try{doc.addImage(r.data,'JPEG',X.ph+2,y+2.5,22,22,undefined,'FAST')}catch(e){}}
+    const cy=y+RH/2+2;
+    doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(...INK);doc.text(r.no,X.no,cy);
+    doc.setFont('helvetica','normal');doc.setFontSize(11);doc.setTextColor(60);
+    doc.text(r.gsm?String(Math.round(r.gsm)):'',X.gsm,cy);doc.text(r.chadti?r.chadti.toFixed(2):'',X.ch,cy);
+    doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(...BR);doc.text(r.rate!=null?Math.round(r.rate).toLocaleString('en-IN'):'—',X.rate-2,cy,{align:'right'});
+    doc.setDrawColor(232);doc.line(M,y+RH,W-M,y+RH);y+=RH;
+  });
+  const foot=[CFG.COMPANY,...((CFG.CATALOG&&CFG.CATALOG.CONTACT_LINES)||[])].filter(Boolean).join('   ·   ');
+  const N=doc.getNumberOfPages();
+  for(let p=1;p<=N;p++){doc.setPage(p);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...GREY);doc.setDrawColor(225);doc.line(M,H-14,W-M,H-14);
+    doc.text(foot,M,H-9);doc.text(`${p} / ${N}`,W-M,H-9,{align:'right'})}
+  doc.save(`Rate-list-${title.replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-')}-${new Date().toISOString().slice(0,10)}.pdf`);
 }
 
 /* ================= ACTIONS ================= */
@@ -731,6 +798,7 @@ function onClick(e){
     if(a==='cfill')return fillFrom(d.recipe);
     (async()=>{try{G().busy(true,'Reading the card with AI…');const nd=await G().aiReadAndStore(d);G().busy(false);const ph=document.getElementById('cphoto');if(ph)ph.dataset.k='';fillFrom(nd.recipe)}catch(e){G().busy(false);G().toast(e.message||String(e),true)}})();return}
   if(a==='dupfix')return dupFixModal(id);
+  if(a==='frate'){const fo=folderById(id);if(fo)rateListModal(fo);return}
   if(a==='fnew')return folderModal(null);
   if(a==='fren')return folderModal(folderById(id));
   if(a==='fadd')return pickModal(folderById(id));
