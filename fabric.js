@@ -10,8 +10,10 @@ const G=()=>window.GK;
 const esc=s=>G().esc(s);
 const FC=Object.assign({SAME_DESIGNS:{'2307':'11581'},FACTORIES:{GK:'Gopi Knitts',GKPL:'Gopi Knitting Pvt Ltd'}},(window.APP_CONFIG||{}).FABRIC_STOCK||{});
 const FACS=['GK','GKPL'];
-const TB={u:'fabric_stock_uploads',l:'fabric_stock_lines',c:'fabric_stock_categories',dc:'fabric_stock_design_cats',a:'fabric_stock_aliases'};
-const ST={uploads:[],lines:[],cats:[],dcats:[],aliases:[],loaded:false,missing:false,tab:'designs',q:'',cat:'',grade:'fresh',fac:'',sort:'rolls',sel:new Set()};
+const TB={u:'fabric_stock_uploads',l:'fabric_stock_lines',c:'fabric_stock_categories',dc:'fabric_stock_design_cats',a:'fabric_stock_aliases',t:'fabric_stock_design_tags'};
+const ST={uploads:[],lines:[],cats:[],dcats:[],aliases:[],loaded:false,missing:false,tab:'designs',q:'',cat:'',grade:'fresh',fac:'',sort:'rolls',sel:new Set(),tags:[],noTags:false,mv:'',own:''};
+const OWNERS=FC.OWNERS||['Ronik','Shyam','Mehulbhai','Tusharbhai','Sunilbhai','Gaurav','Bunty'];
+const MOVES={running:'Running',dead:'Dead stock'};
 const LSK='gk-fabric-demo-v1';
 const uid=()=>crypto.randomUUID?crypto.randomUUID():'x'+Math.random().toString(36).slice(2)+Date.now();
 const isAdmin=()=>G().S.role==='admin';
@@ -126,8 +128,8 @@ function parseItems(items,fileName){
 window.FabricParse={parseItems,autoNo,normNo,gradeOf};
 
 /* ---------------- data ---------------- */
-function lsLoad(){try{const j=JSON.parse(localStorage.getItem(LSK));if(j&&j.uploads)return j}catch(e){}return {uploads:[],lines:[],cats:[],dcats:[],aliases:[]}}
-function lsSave(){try{localStorage.setItem(LSK,JSON.stringify({uploads:ST.uploads,lines:ST.lines,cats:ST.cats,dcats:ST.dcats,aliases:ST.aliases}))}catch(e){G().toast('Browser storage full — demo changes may not persist',true)}}
+function lsLoad(){try{const j=JSON.parse(localStorage.getItem(LSK));if(j&&j.uploads)return j}catch(e){}return {uploads:[],lines:[],cats:[],dcats:[],aliases:[],tags:[]}}
+function lsSave(){try{localStorage.setItem(LSK,JSON.stringify({uploads:ST.uploads,lines:ST.lines,cats:ST.cats,dcats:ST.dcats,aliases:ST.aliases,tags:ST.tags}))}catch(e){G().toast('Browser storage full — demo changes may not persist',true)}}
 const byDate=(a,b)=>(b.report_date||'').localeCompare(a.report_date||'')||(b.created_at||'').localeCompare(a.created_at||'');
 const upsOf=f=>ST.uploads.filter(u=>u.factory===f).sort(byDate);
 const latest=f=>upsOf(f)[0]||null;
@@ -137,12 +139,13 @@ async function selectAll(q){ // pages past Supabase's 1000-row limit
 }
 const db={
   async load(){
-    if(G().DEMO){Object.assign(ST,lsLoad())}
+    if(G().DEMO){Object.assign(ST,lsLoad());ST.tags=ST.tags||[]}
     else{
       const sb=G().sb;
       const [u,c,dc,a]=await Promise.all([sb.from(TB.u).select('*'),sb.from(TB.c).select('*'),sb.from(TB.dc).select('*'),sb.from(TB.a).select('*')]);
       if(u.error||c.error||dc.error||a.error){ST.missing=true;ST.loaded=true;return}
       ST.missing=false;ST.uploads=u.data;ST.cats=c.data;ST.dcats=dc.data;ST.aliases=a.data;
+      const tg=await sb.from(TB.t).select('*');ST.noTags=!!tg.error;ST.tags=tg.error?[]:tg.data;
       const ids=FACS.flatMap(f=>upsOf(f).slice(0,2).map(x=>x.id));
       ST.lines=ids.length?await selectAll(()=>sb.from(TB.l).select('*').in('upload_id',ids).order('id')):[];
     }
@@ -151,12 +154,12 @@ const db={
   },
   async insert(t,rows){
     if(!rows.length)return [];
-    if(G().DEMO){const out=rows.map(r=>({id:uid(),created_at:new Date().toISOString(),...r}));ST[{[TB.u]:'uploads',[TB.l]:'lines',[TB.c]:'cats',[TB.dc]:'dcats',[TB.a]:'aliases'}[t]].push(...out);lsSave();return out}
+    if(G().DEMO){const out=rows.map(r=>({id:uid(),created_at:new Date().toISOString(),...r}));ST[{[TB.u]:'uploads',[TB.l]:'lines',[TB.c]:'cats',[TB.dc]:'dcats',[TB.a]:'aliases',[TB.t]:'tags'}[t]].push(...out);lsSave();return out}
     const out=[];for(let i=0;i<rows.length;i+=500){const {data,error}=await G().sb.from(t).insert(rows.slice(i,i+500)).select();if(error)throw new Error(error.message);out.push(...data)}
     return out;
   },
   async upsert(t,row,on){
-    if(G().DEMO){const L=ST[{[TB.dc]:'dcats',[TB.a]:'aliases'}[t]],i=L.findIndex(x=>x[on]===row[on]);if(i>=0)L[i]={...L[i],...row};else L.push(row);lsSave();return}
+    if(G().DEMO){const L=ST[{[TB.dc]:'dcats',[TB.a]:'aliases',[TB.t]:'tags'}[t]],i=L.findIndex(x=>x[on]===row[on]);if(i>=0)L[i]={...L[i],...row};else L.push(row);lsSave();return}
     const {error}=await G().sb.from(t).upsert(row,{onConflict:on});if(error)throw new Error(error.message);
   },
   async update(t,id,patch){
@@ -165,7 +168,7 @@ const db={
   },
   async del(t,col,val){
     if(G().DEMO){
-      const k={[TB.u]:'uploads',[TB.l]:'lines',[TB.c]:'cats',[TB.dc]:'dcats',[TB.a]:'aliases'}[t];ST[k]=ST[k].filter(x=>x[col]!==val);
+      const k={[TB.u]:'uploads',[TB.l]:'lines',[TB.c]:'cats',[TB.dc]:'dcats',[TB.a]:'aliases',[TB.t]:'tags'}[t];ST[k]=ST[k].filter(x=>x[col]!==val);
       if(t===TB.u)ST.lines=ST.lines.filter(x=>x.upload_id!==val);lsSave();return}
     const {error}=await G().sb.from(t).delete().eq(col,val);if(error)throw new Error(error.message);
   }
@@ -178,6 +181,23 @@ function catOfRaw(raw){const k=catKey(raw);return ST.cats.find(c=>(c.pdf_names||
 const catName=c=>c?c.name:'—';
 const dcatOf=no=>{const r=ST.dcats.find(x=>x.design_no===no);return r?catById(r.category_id):null};
 const sortCats=()=>ST.cats.slice().sort((a,b)=>(a.sort??999)-(b.sort??999)||a.name.localeCompare(b.name));
+
+/* ---------------- running / dead + owner (for clearance) ---------------- */
+const tagOf=no=>ST.tags.find(t=>t.design_no===no)||{};
+async function setTag(no,patch){
+  const cur=tagOf(no),row={design_no:no,movement:cur.movement||null,owner:cur.owner||null,...patch};
+  if(!row.movement&&!row.owner){await db.del(TB.t,'design_no',no);return}
+  row.updated_at=new Date().toISOString();row.updated_by=(G().S.user&&G().S.user.email)||null;
+  await db.upsert(TB.t,row,'design_no');
+  if(!G().DEMO){const i=ST.tags.findIndex(t=>t.design_no===no);if(i>=0)ST.tags[i]={...ST.tags[i],...row};else ST.tags.push(row)}
+}
+function tagCtl(no){
+  if(ST.noTags)return '';const t=tagOf(no);
+  if(!isAdmin())return (t.movement?`<span class="pill" style="--c:${t.movement==='dead'?'#C0392B':'#1E8449'}">${MOVES[t.movement]}</span> `:'')+(t.owner?`<span class="pill" style="--c:#5B4B8A">${esc(t.owner)}</span>`:'');
+  return `<select data-fstag="movement" data-no="${esc(no)}" class="fs-tag ${t.movement||'unset'}" aria-label="Running or dead stock"><option value="">Running / Dead?</option>${Object.entries(MOVES).map(([k,v])=>`<option value="${k}" ${t.movement===k?'selected':''}>${v}</option>`).join('')}</select>
+   <select data-fstag="owner" data-no="${esc(no)}" class="fs-tag ${t.owner?'set':'unset'}" aria-label="Owner"><option value="">Owner?</option>${OWNERS.map(o=>`<option ${t.owner===o?'selected':''}>${esc(o)}</option>`).join('')}${t.owner&&!OWNERS.includes(t.owner)?`<option selected>${esc(t.owner)}</option>`:''}</select>`;
+}
+const tagTxt=no=>{const t=tagOf(no);return [t.movement?MOVES[t.movement]:'',t.owner?'Owner: '+t.owner:''].filter(Boolean).join('  ·  ')};
 
 /* ---------------- stock ---------------- */
 const zero=()=>({fresh:0,gr:0,second:0});
@@ -285,6 +305,10 @@ function injectCss(){
 .fs-grid .h{background:#FAFAFA;font-size:11px;color:var(--mut)}
 .fs-tbl{border-collapse:collapse;font-size:13px}.fs-tbl th{text-align:left;font-weight:600;color:var(--mut,#64748b);padding:6px 8px;border-bottom:1px solid var(--line,#e5e7eb)}.fs-tbl td{padding:6px 8px;border-bottom:1px solid var(--line,#e5e7eb);word-break:break-all}
 .fs-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;background:var(--surface-2,#f1f5f9);white-space:nowrap}.fs-pill.ok{background:#DCFCE7;color:#166534}.fs-pill.bad{background:#FEE2E2;color:#991B1B}
+.fs-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px}
+.fs-tag{width:auto!important;min-height:0!important;height:28px;padding:2px 24px 2px 8px!important;font-size:12px!important;border-radius:8px!important}
+.fs-tag.unset{color:var(--mut,#6b7280)}.fs-tag.dead{background-color:#FEE2E2!important;color:#991B1B!important;border-color:#FCA5A5!important}
+.fs-tag.running{background-color:#DCFCE7!important;color:#166534!important;border-color:#86EFAC!important}.fs-tag.set{background-color:#EDE9FE!important;color:#4C1D95!important;border-color:#C4B5FD!important}
 .fs-warn{background:var(--warnbg);border:1px solid #F3D9A8;border-radius:8px;padding:10px 12px;font-size:13px;margin-top:10px}
 .fs-ok{background:var(--okbg);border:1px solid #CDE8D5;border-radius:8px;padding:10px 12px;font-size:13px;margin-top:10px}
 .fs-up{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:10px}
@@ -304,7 +328,7 @@ function view(){
   dl.forEach(d=>FACS.forEach(f=>tot[f]+=sumG(d.f[f],'all')));s.others.forEach(o=>tot[o.factory]+=o.rolls);
   const asOn=FACS.map(f=>{const u=latest(f);return `<div class="fs-kpi"><div class="l">${f}</div><div class="v">${fmt(tot[f])}</div><div class="s">${u?`rolls · as on ${G().fd(u.report_date)}`:'no upload yet'}</div></div>`}).join('');
   const fresh=dl.filter(d=>d.g.fresh>0).length;
-  const head=`<div class="row"><h1>Fabric stock</h1><span class="sp"></span>${canEdit()?`<button class="btn" data-fs="bulkph">Bulk photos</button>`:''}${admin?`<button class="btn pri" data-fs="upload">Upload stock PDF</button>`:''}</div>
+  const head=`<div class="row"><h1>Fabric stock</h1><span class="sp"></span>${ST.uploads.length&&!ST.missing?`<button class="btn" data-fs="pagepdf">Download PDF</button>`:''}${canEdit()?`<button class="btn" data-fs="bulkph">Bulk photos</button>`:''}${admin?`<button class="btn pri" data-fs="upload">Upload stock PDF</button>`:''}</div>
   <div class="fs-top"><div class="fs-kpi"><div class="l">Total</div><div class="v">${fmt(tot.GK+tot.GKPL)}</div><div class="s">rolls · ${fresh} designs in fresh stock</div></div>${asOn}</div>
   <div class="fs-bar"><div class="chips">${chip(ST.tab==='designs','tab:designs','Designs')}${chip(ST.tab==='cats','tab:cats','Categories')}${chip(ST.tab==='others','tab:others',`Without design no. · ${s.others.length}`)}${chip(ST.tab==='changes','tab:changes','Changes')}${chip(ST.tab==='uploads','tab:uploads','Uploads')}</div></div>`;
   if(!ST.uploads.length)return head+`<div class="panel"><div class="empty">No stock yet.${admin?' Tap <b>Upload stock PDF</b> and choose the GK and GKPL “TOTAL STOCK” PDFs (you can pick both at once).':' Ronik will upload the stock PDFs.'}</div></div>`;
@@ -317,6 +341,8 @@ function filtered(){
     const n=ST.fac?sumG(d.f[ST.fac],ST.grade):sumG(d.g,ST.grade);
     if(Math.abs(n)<1e-9)return false;
     if(ST.cat&&(!d.cat||d.cat.id!==ST.cat))return false;
+    if(ST.mv){const m=tagOf(d.no).movement||'';if(ST.mv==='none'?m:m!==ST.mv)return false}
+    if(ST.own){const o=tagOf(d.no).owner||'';if(ST.own==='__none'?o:o!==ST.own)return false}
     if(q&&!(QK(d.no).includes(q)||QK(catName(d.cat)).includes(q)||d.lines.some(l=>QK(l.quality).includes(q))))return false;
     return true}).sort(ST.sort==='no'?(a,b)=>a.no.localeCompare(b.no,undefined,{numeric:true}):(a,b)=>tot(b)-tot(a)||a.no.localeCompare(b.no,undefined,{numeric:true}));
 }
@@ -327,6 +353,8 @@ function vDesigns(){
    <div class="chips">${chip(ST.grade==='fresh','grade:fresh','Fresh')}${chip(ST.grade==='all','grade:all','All grades')}</div>
    <div class="chips">${chip(!ST.fac,'fac:','Both factories')}${chip(ST.fac==='GK','fac:GK','GK')}${chip(ST.fac==='GKPL','fac:GKPL','GKPL')}</div>
    <select id="fscat" aria-label="Category" style="width:auto"><option value="">All categories</option>${cats.map(c=>`<option value="${c.id}" ${ST.cat===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
+   ${ST.noTags?'':`<select id="fsmv" aria-label="Running or dead" style="width:auto"><option value="">Running + dead</option>${Object.entries(MOVES).map(([k,v])=>`<option value="${k}" ${ST.mv===k?'selected':''}>${v}</option>`).join('')}<option value="none" ${ST.mv==='none'?'selected':''}>Not marked</option></select>
+   <select id="fsown" aria-label="Owner" style="width:auto"><option value="">All owners</option>${OWNERS.map(o=>`<option ${ST.own===o?'selected':''}>${esc(o)}</option>`).join('')}<option value="__none" ${ST.own==='__none'?'selected':''}>No owner</option></select>`}
    <select id="fssort" aria-label="Sort" style="width:auto"><option value="rolls" ${ST.sort==='rolls'?'selected':''}>Most rolls first</option><option value="no" ${ST.sort==='no'?'selected':''}>Design no.</option></select></div>
   <div style="margin-top:10px"><input id="fsq" type="search" placeholder="Search design no., category or quality…" value="${esc(ST.q)}" aria-label="Search"></div>
   <div id="fslst">${designsBody()}</div>`;
@@ -349,7 +377,7 @@ function rowHTML(d){
    <div class="fs-th">${ph?`<img src="${esc(ph)}" alt="" loading="lazy">`:'no<br>photo'}</div>
    <div style="min-width:0"><span class="dno">${esc(d.no)}</span> <span class="sm mut">${esc(catName(d.cat))}${!multiW(W)&&W[0]&&W[0].w?' · '+esc(W[0].w):''}</span>
     ${multiW(W)?`<div class="fs-sub"><span class="pill" style="--c:#2D6A9F">${W.filter(x=>x.w).length} widths</span>${W.map(x=>`<span class="fs-w"><b>${esc(x.w||'n/a')}</b> ${fmt(x.n)}${ST.fac?'':`<i>${x.facs.join('+')}</i>`}</span>`).join('')}</div>`:''}
-    ${extra?`<div class="fs-sub">${extra}</div>`:''}</div>
+    ${extra?`<div class="fs-sub">${extra}</div>`:''}${ST.noTags?'':`<div class="fs-tags">${tagCtl(d.no)}</div>`}</div>
    <div class="fs-n"><b>${fmt(tot(d))}</b><div class="sm mut">${split||'&nbsp;'}</div></div></div>`;
 }
 function othersTable(L){
@@ -363,13 +391,16 @@ function vOthers(){
   return `<p class="sm mut" style="margin:12px 0 0">Rows where the PDF has no design number (e.g. GAWAN 42", MIX SECOND). They count in the totals. ${isAdmin()?'If a row is really a design, tap <b>Link to design</b> — it is remembered for every future upload.':''}</p>
   <p class="sm" style="margin:6px 0 0"><b>${L.length}</b> rows · <b>${fmt(n)}</b> rolls</p>${L.length?othersTable(L):''}`;
 }
-function vCats(){
+function catRows(){
   const s=snap(),R=new Map();
   const get=c=>{const k=c?c.id:'';if(!R.has(k))R.set(k,{c,d:0,GK:0,GKPL:0,fresh:0});return R.get(k)};
   s.designs.forEach(d=>{const r=get(d.cat);r.d++;FACS.forEach(f=>r[f]+=sumG(d.f[f],'all'));r.fresh+=d.g.fresh});
   s.others.forEach(o=>{const r=get(o.cat);r[o.factory]+=o.rolls;if(o.grade==='fresh')r.fresh+=o.rolls});
   sortCats().forEach(c=>get(c));
-  const rows=[...R.values()].sort((a,b)=>(b.GK+b.GKPL)-(a.GK+a.GKPL));
+  return [...R.values()].sort((a,b)=>(b.GK+b.GKPL)-(a.GK+a.GKPL));
+}
+function vCats(){
+  const rows=catRows();
   return `<p class="sm mut" style="margin:12px 0 0">Categories are made automatically from the PDFs. A design sits in one category (the one with most of its fresh rolls, unless you set it). GR / Second rolls of a design count with the design.</p>
   ${isAdmin()?`<div class="row" style="margin-top:10px"><button class="btn" data-fs="newcat">+ New category</button></div>`:''}
   <div class="scroll" style="margin-top:10px;background:#fff"><table class="t"><tr><th>Category</th><th class="n">Designs</th><th class="n">GK</th><th class="n">GKPL</th><th class="n">Total</th><th class="n">Fresh</th>${isAdmin()?'<th></th>':''}</tr>
@@ -377,15 +408,22 @@ function vCats(){
    <td class="n">${r.d||'—'}</td><td class="n">${fmt(r.GK)}</td><td class="n">${fmt(r.GKPL)}</td><td class="n"><b>${fmt(r.GK+r.GKPL)}</b></td><td class="n">${fmt(r.fresh)}</td>
    ${isAdmin()?`<td>${r.c?`<button class="btn" data-fs="editcat:${r.c.id}">Edit</button>`:''}</td>`:''}</tr>`).join('')}</table></div>`;
 }
-function vChanges(){
+function changeSets(){
   const now=snap(),was=snapshot('previous');
   const pairs=FACS.map(f=>({f,a:previous(f),b:latest(f)})).filter(x=>x.a&&x.b);
-  if(!pairs.length)return `<div class="panel"><div class="empty">Changes show after the second upload of a factory.</div></div>`;
+  if(!pairs.length)return null;
   const facs=pairs.map(x=>x.f),keys=new Set([...now.designs.keys(),...was.designs.keys()]),R=[];
   keys.forEach(k=>{const A=was.designs.get(k),B=now.designs.get(k);
     const a=facs.reduce((s,f)=>s+(A?sumG(A.f[f],'all'):0),0),b=facs.reduce((s,f)=>s+(B?sumG(B.f[f],'all'):0),0);
     if(Math.abs(a-b)>1e-9)R.push({no:k,a,b,cat:(B||A).cat})});
   const out=R.filter(r=>r.a>0&&r.b<=0),down=R.filter(r=>r.b>0&&r.b<r.a),neu=R.filter(r=>r.a<=0&&r.b>0),up=R.filter(r=>r.a>0&&r.b>r.a);
+  [out,down,neu,up].forEach(L=>L.sort((x,y)=>Math.abs(y.b-y.a)-Math.abs(x.b-x.a)));
+  return {pairs,R,out,down,neu,up};
+}
+function vChanges(){
+  const C=changeSets();
+  if(!C)return `<div class="panel"><div class="empty">Changes show after the second upload of a factory.</div></div>`;
+  const {pairs,R,out,down,neu,up}=C;
   const sec=(t,L,c)=>L.length?`<h2 style="margin-top:18px">${t} · ${L.length}</h2><div class="scroll" style="margin-top:8px;background:#fff"><table class="t"><tr><th>Design</th><th>Category</th><th class="n">Before</th><th class="n">Now</th><th class="n">Change</th></tr>
    ${L.sort((x,y)=>Math.abs(y.b-y.a)-Math.abs(x.b-x.a)).map(r=>`<tr><td><a href="#fabric" data-fs="open:${esc(r.no)}"><span class="dno">${esc(r.no)}</span></a></td><td class="sm">${esc(catName(r.cat))}</td><td class="n">${fmt(r.a)}</td><td class="n"><b>${fmt(r.b)}</b></td><td class="n" style="color:${c}">${r.b>r.a?'+':''}${fmt(r.b-r.a)}</td></tr>`).join('')}</table></div>`:'';
   return `<p class="sm mut" style="margin:12px 0 0">All grades, ${pairs.map(x=>`${x.f}: ${G().fd(x.a.report_date)} → ${G().fd(x.b.report_date)}`).join(' · ')}</p>
@@ -417,6 +455,7 @@ function openDesign(no){
     ${FACS.map(f=>`<div class="h">${f}</div>${cell(f,'fresh')}${cell(f,'gr')}${cell(f,'second')}`).join('')}<div class="h"><b>Total</b></div>${['fresh','gr','second'].map(k=>`<div><b>${fmt(d.g[k])}</b></div>`).join('')}</div></div>
    ${(()=>{const W=widthsOf(d,'all');return multiW(W)?`<div><label>By width (all grades)</label><div class="fs-grid"><div class="h">Width</div><div class="h">GK</div><div class="h">GKPL</div><div class="h">Total</div>
     ${W.map(x=>{const v=d.w.get(x.w);return `<div><b>${esc(x.w||'not given')}</b></div><div>${fmt(sumG(v.f.GK,'all'))}</div><div>${fmt(sumG(v.f.GKPL,'all'))}</div><div><b>${fmt(x.n)}</b></div>`}).join('')}</div></div>`:''})()}
+   ${ST.noTags?'':`<div><label>Running / dead · owner (for clearance)</label><div class="fs-tags">${tagCtl(no)||'<span class="sm mut">Not marked</span>'}</div></div>`}
    <div><label for="fs-dcat">Category</label>${adm?`<select id="fs-dcat" data-no="${esc(no)}"><option value="">Automatic (from the PDF) — ${esc(catName(own?null:d.cat))}</option>${sortCats().map(c=>`<option value="${c.id}" ${own&&own.id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`:`<div>${esc(catName(d.cat))}</div>`}</div>
    <div><label>Rows in the PDFs</label><div class="scroll" style="background:#fff"><table class="t"><tr><th>Factory</th><th>PDF category</th><th>Quality</th><th>Panna</th><th class="n">Rolls</th>${adm?'<th></th>':''}</tr>
     ${d.lines.map(l=>`<tr><td class="sm">${l.factory}</td><td class="sm">${esc(l.category)}</td><td class="sm">${esc(l.quality)}${l.grade!=='fresh'?` <span class="pill" style="--c:#B26A00">${GRADES[l.grade]}</span>`:''}${l.machine?`<div class="mut">M/c ${esc(l.machine)}${l.status?' · '+esc(l.status):''}</div>`:''}</td><td class="sm">${esc(pannaOf(l)||'—')}</td><td class="n">${fmt(l.rolls)}</td>
@@ -510,19 +549,20 @@ function aliasModal(qk){
 }
 
 /* ---------------- stock PDF ---------------- */
-function pdfModal(){
-  const g=G(),n=ST.sel.size;
+function pdfModal(nos,defTitle,keepOrder){
+  const g=G(),n=nos.length;if(!n)return g.toast('No designs to put in the PDF',true);
   g.modal('Make stock PDF',`<p class="sm mut" style="margin:0">${n} design${n>1?'s':''} · stock as on ${FACS.map(f=>latest(f)?`${f} ${g.fd(latest(f).report_date)}`:'').filter(Boolean).join(', ')}</p>
-   ${g.fld('title','Title on the PDF','Ready stock','text','required')}
+   ${g.fld('title','Title on the PDF',defTitle||'Ready stock','text','required')}
    <div><label for="f-lay">Layout</label><select id="f-lay" name="lay"><option value="grid">6 per page (photo cards)</option><option value="one">1 per page (big photo)</option><option value="list">List with small photos</option></select></div>
-   <div><label for="f-grd">Stock to show</label><select id="f-grd" name="grd"><option value="fresh">Fresh only</option><option value="all">Fresh + GR + Second (shown separately)</option></select></div>
-   <label class="sm" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="split" style="width:auto"> Show GK / GKPL split</label>
+   <div><label for="f-grd">Stock to show</label><select id="f-grd" name="grd"><option value="fresh">Fresh only</option><option value="all" ${ST.grade==='all'?'selected':''}>Fresh + GR + Second (shown separately)</option></select></div>
+   ${ST.fac?`<p class="sm" style="margin:0">Only <b>${ST.fac}</b> stock (the factory filter is on).</p>`:`<label class="sm" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="split" style="width:auto"> Show GK / GKPL split</label>`}
+   ${ST.noTags?'':`<label class="sm" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="tags" style="width:auto" ${ST.mv||ST.own?'checked':''}> Show running / dead and owner (internal use)</label>`}
    <p class="sm mut" style="margin:0">Designs with no photo get a blank box. Add photos from the design or the design library.</p>`,
    {submit:'Create PDF',onSubmit:async v=>{
-     const s=snap(),items=[...ST.sel].map(no=>s.designs.get(no)).filter(Boolean).sort((a,b)=>a.no.localeCompare(b.no,undefined,{numeric:true}));
+     const s=snap(),items=nos.map(no=>s.designs.get(no)).filter(Boolean);if(!keepOrder)items.sort((a,b)=>a.no.localeCompare(b.no,undefined,{numeric:true}));
      if(!items.length)throw new Error('None of the selected designs has stock now');
      g.busy(true,'Preparing photos…');let doc;
-     try{doc=await buildPdf(items,{title:v.title.trim()||'Ready stock',lay:v.lay,grd:v.grd,split:!!v.split})}finally{g.busy(false)}
+     try{doc=await buildPdf(items,{title:v.title.trim()||'Ready stock',lay:v.lay,grd:v.grd,split:!!v.split&&!ST.fac,fac:ST.fac,tags:!!v.tags})}finally{g.busy(false)}
      showPdf(doc,`${FC.STOCK_PDF_NAME||(g.CFG.COMPANY||'Stock')} - ${v.title.trim()||'Ready stock'} - ${g.today()}`);return false}});
 }
 async function loadImg(url){
@@ -548,10 +588,12 @@ async function buildPdf(items,o){
   const asOn=FACS.map(f=>latest(f)).filter(Boolean).map(u=>u.report_date).sort().pop();
   const dateTxt=asOn?new Date(asOn+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'';
   const company=g.CFG.COMPANY||'';
-  const main=d=>o.grd==='all'?sumG(d.g,'all'):d.g.fresh;
-  const gradeTxt=d=>o.grd==='all'?[['Fresh',d.g.fresh],['GR',d.g.gr],['Second',d.g.second]].filter(x=>x[1]).map(x=>`${x[0]} ${fmt(x[1])}`).join('  ·  '):'';
+  const gg=d=>o.fac?d.f[o.fac]:d.g;
+  const main=d=>o.grd==='all'?sumG(gg(d),'all'):gg(d).fresh;
+  const gradeTxt=d=>o.grd==='all'?[['Fresh',gg(d).fresh],['GR',gg(d).gr],['Second',gg(d).second]].filter(x=>x[1]).map(x=>`${x[0]} ${fmt(x[1])}`).join('  ·  '):'';
   const splitTxt=d=>o.split?FACS.map(f=>{const v=o.grd==='all'?sumG(d.f[f],'all'):d.f[f].fresh;return v?`${f} ${fmt(v)}`:''}).filter(Boolean).join('  ·  '):'';
-  const widthTxt=d=>widthLabel(d,o.grd==='all'?'all':'fresh');
+  const widthTxt=d=>widthLabel(d,o.grd==='all'?'all':'fresh',o.fac);
+  const tagT=d=>o.tags?tagTxt(d.no):'';
   const header=()=>{doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(...BR);doc.text(company,M,12);
     doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...GREY);doc.text(`${o.title}  ·  Stock as on ${dateTxt}`,W-M,12,{align:'right'});
     doc.setDrawColor(...LINE);doc.setLineWidth(.3);doc.line(M,15,W-M,15)};
@@ -559,7 +601,7 @@ async function buildPdf(items,o){
   // first page title block
   const titleBlock=()=>{doc.setFont('helvetica','bold');doc.setFontSize(20);doc.setTextColor(...INK);doc.text(o.title,M,26);
     doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...GREY);
-    doc.text(`${items.length} design${items.length>1?'s':''}  ·  ${fmt(total)} rolls${o.grd==='fresh'?' (fresh)':''}  ·  stock as on ${dateTxt}`,M,32);return 38};
+    doc.text(`${items.length} design${items.length>1?'s':''}  ·  ${fmt(total)} rolls${o.grd==='fresh'?' (fresh)':''}${o.fac?'  ·  '+o.fac+' only':''}  ·  stock as on ${dateTxt}`,M,32);return 38};
   if(o.lay==='list'){
     header();let y=titleBlock();const rh=22,th=18;
     const cols=[M,M+th+4,M+th+40,W-M];
@@ -570,7 +612,7 @@ async function buildPdf(items,o){
       photo(d.no,cols[0],y,th,th);
       doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(...INK);doc.text(String(d.no),cols[1],y+7);
       doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...GREY);doc.text(doc.splitTextToSize(catName(d.cat),34)[0],cols[1],y+12.5);
-      const det=[widthTxt(d),gradeTxt(d),splitTxt(d)].filter(Boolean);
+      const det=[widthTxt(d),gradeTxt(d),splitTxt(d),tagT(d)].filter(Boolean).slice(0,3);
       doc.setTextColor(...INK);det.forEach((t,k)=>doc.text(doc.splitTextToSize(t,cols[3]-cols[2]-24)[0],cols[2],y+7+k*5));
       doc.setFont('helvetica','bold');doc.setFontSize(15);doc.setTextColor(...BR);doc.text(fmt(main(d)),cols[3]-1,y+9,{align:'right'});
       doc.setDrawColor(...LINE);doc.line(M,y+rh-2,W-M,y+rh-2);y+=rh});
@@ -582,7 +624,7 @@ async function buildPdf(items,o){
       doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...GREY);doc.text([catName(d.cat),widthTxt(d)].filter(Boolean).join('  ·  '),M,y+20);
       doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(...BR);doc.text('IN STOCK',W-M,y,{align:'right',charSpace:1.2});
       doc.setFontSize(30);doc.setTextColor(...INK);doc.text(`${fmt(main(d))}`,W-M-16,y+12,{align:'right'});doc.setFontSize(11);doc.setFont('helvetica','normal');doc.text('rolls',W-M,y+12,{align:'right'});
-      doc.setFontSize(10);doc.setTextColor(...GREY);[gradeTxt(d),splitTxt(d)].filter(Boolean).forEach((t,k)=>doc.text(t,W-M,y+20+k*5.5,{align:'right'}))});
+      doc.setFontSize(10);doc.setTextColor(...GREY);[gradeTxt(d),splitTxt(d),tagT(d)].filter(Boolean).forEach((t,k)=>doc.text(t,W-M,y+20+k*5.5,{align:'right'}))});
   }else{
     header();const top0=titleBlock(),gap=6,cw=(W-2*M-gap)/2,colsN=2,rowsN=3;
     let page=0;
@@ -596,8 +638,75 @@ async function buildPdf(items,o){
       doc.setFontSize(14);doc.setTextColor(...BR);doc.text(`${fmt(main(d))} rolls`,x+cw,y+ih+8,{align:'right'});
       doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(...GREY);
       doc.text(doc.splitTextToSize([catName(d.cat),widthTxt(d)].filter(Boolean).join('  ·  '),cw)[0],x,y+ih+13.5);
-      const sub=[gradeTxt(d),splitTxt(d)].filter(Boolean).join('   |   ');if(sub)doc.text(doc.splitTextToSize(sub,cw)[0],x,y+ih+18.5)});
+      const sub=[gradeTxt(d),splitTxt(d),tagT(d)].filter(Boolean).join('   |   ');if(sub)doc.text(doc.splitTextToSize(sub,cw)[0],x,y+ih+18.5)});
   }
+  const pages=doc.getNumberOfPages();
+  for(let p=1;p<=pages;p++){doc.setPage(p);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...GREY);
+    doc.text([company,...((g.CFG.CATALOG||{}).CONTACT_LINES||[])].filter(Boolean).join('   ·   '),M,H-6);doc.text(`${p} / ${pages}`,W-M,H-6,{align:'right'})}
+  return doc;
+}
+/* ---------------- "Download PDF" for whatever tab is open ---------------- */
+function viewTitle(){
+  const c=ST.cat&&catById(ST.cat);
+  const t=[c?c.name:'',ST.mv==='none'?'Not marked':ST.mv==='dead'?'Dead':ST.mv==='running'?'Running':'',ST.own==='__none'?'No owner':ST.own?ST.own+"'s":'',ST.fac].filter(Boolean).join(' · ');
+  return t?t+' stock':'Ready stock';
+}
+async function pagePdf(){
+  const g=G(),asOn=FACS.map(f=>latest(f)&&`${f} ${g.fd(latest(f).report_date)}`).filter(Boolean).join(', ');
+  const run=async(o,base)=>{g.busy(true,'Building PDF…');let doc;try{doc=await tablePdf({...o,sub:(o.sub?o.sub+'  ·  ':'')+'Stock as on '+asOn})}finally{g.busy(false)}showPdf(doc,`${g.CFG.COMPANY||'Stock'} - ${base} - ${g.today()}`)};
+  try{
+  if(ST.tab==='designs')return pdfModal(filtered().map(d=>d.no),viewTitle(),true);
+  if(ST.tab==='cats'){const rows=catRows();
+    return await run({title:'Stock by category',cols:[{h:'Category',w:3},{h:'Designs',w:1,a:'r'},{h:'GK',w:1,a:'r'},{h:'GKPL',w:1,a:'r'},{h:'Total',w:1,a:'r'},{h:'Fresh',w:1,a:'r'}],
+      rows:rows.map(r=>({cells:[r.c?r.c.name:'No category',r.d||'-',fmt(r.GK),fmt(r.GKPL),{t:fmt(r.GK+r.GKPL),b:1},fmt(r.fresh)]})),
+      foot:['Total',rows.reduce((a,r)=>a+r.d,0),fmt(rows.reduce((a,r)=>a+r.GK,0)),fmt(rows.reduce((a,r)=>a+r.GKPL,0)),fmt(rows.reduce((a,r)=>a+r.GK+r.GKPL,0)),fmt(rows.reduce((a,r)=>a+r.fresh,0))]},'Stock by category')}
+  if(ST.tab==='others'){const L=snap().others.slice().sort((a,b)=>catName(a.cat).localeCompare(catName(b.cat))||b.rolls-a.rolls);
+    return await run({title:'Stock without design no.',cols:[{h:'Quality (as in PDF)',w:4},{h:'Category',w:2},{h:'Grade',w:1},{h:'Factory',w:1},{h:'Panna',w:1},{h:'Rolls',w:1,a:'r'}],
+      rows:L.map(o=>({cells:[o.quality,catName(o.cat),GRADES[o.grade],o.factory,pannaOf(o)||'-',{t:fmt(o.rolls),b:1}]})),foot:['Total','','','','',fmt(L.reduce((a,o)=>a+o.rolls,0))]},'Without design no')}
+  if(ST.tab==='changes'){const C=changeSets();if(!C)return g.toast('No changes yet',true);
+    const sec=(t,L)=>L.length?[{head:`${t} · ${L.length}`},...L.map(r=>({no:r.no,cells:[{t:r.no,b:1},catName(r.cat),fmt(r.a),{t:fmt(r.b),b:1},{t:(r.b>r.a?'+':'')+fmt(r.b-r.a),c:r.b>r.a?[30,132,73]:[192,57,43]}]}))]:[];
+    return await run({title:'Stock changes',sub:C.pairs.map(x=>`${x.f}: ${g.fd(x.a.report_date)} to ${g.fd(x.b.report_date)}`).join('  ·  '),photo:true,
+      cols:[{h:'Design',w:1.4},{h:'Category',w:2},{h:'Before',w:1,a:'r'},{h:'Now',w:1,a:'r'},{h:'Change',w:1,a:'r'}],
+      rows:[...sec('Sold out / delivered (now 0)',C.out),...sec('Reduced',C.down),...sec('New in stock',C.neu),...sec('Increased',C.up)]},'Stock changes')}
+  if(ST.tab==='uploads'){const L=ST.uploads.slice().sort(byDate);
+    return await run({title:'Stock uploads',cols:[{h:'Stock as on',w:1.3},{h:'Factory',w:1},{h:'File',w:3.5},{h:'Rows',w:.8,a:'r'},{h:'Rolls',w:1,a:'r'}],
+      rows:L.map(u=>({cells:[g.fd(u.report_date),u.factory,u.file_name||'',u.line_count??'-',{t:fmt(u.total_rolls),b:1}]}))},'Stock uploads')}
+  }catch(err){g.toast(err.message||String(err),true)}
+}
+// generic table PDF; rows: {cells:[text|{t,b,c}], no?: design (photo)} or {head:'section'}
+async function tablePdf(o){
+  if(!window.jspdf)throw new Error('The PDF tool did not load. Check the internet and refresh the page.');
+  const {jsPDF}=window.jspdf,doc=new jsPDF({unit:'mm',format:'a4',compress:true}),g=G();
+  const W=210,H=297,M=12,BR=[162,0,19],INK=[31,31,31],GREY=[107,107,107],LINE=[226,226,229],PALE=[244,244,246];
+  const imgs={};
+  if(o.photo){const nos=[...new Set(o.rows.filter(r=>r.no).map(r=>r.no))];
+    for(let i=0;i<nos.length;i++){const u=photoOf(nos[i]);if(!u)continue;g.busy(true,`Preparing photos ${i+1} of ${nos.length}…`);try{imgs[nos[i]]=await loadImg(u)}catch(e){}}}
+  g.busy(true,'Building PDF…');
+  const PW=o.photo?14:0,x0=M+(PW?PW+3:0),avail=W-M-x0,sw=o.cols.reduce((a,c)=>a+c.w,0);
+  let cx=x0;const X=o.cols.map(c=>{const w=avail*c.w/sw,r={x:cx,w,a:c.a};cx+=w;return r});
+  const rh=o.photo?16:7.2,company=g.CFG.COMPANY||'';
+  const thumb=(no,x,y,s)=>{const im=imgs[no];if(!im){doc.setFillColor(...PALE);doc.rect(x,y,s,s,'F');return}
+    let w=im.w,h=im.h;if(w>h)w=h;else h=w;const cv=document.createElement('canvas');cv.width=cv.height=Math.min(160,w);
+    cv.getContext('2d').drawImage(im.el,(im.w-w)/2,(im.h-h)/2,w,h,0,0,cv.width,cv.height);doc.addImage(cv.toDataURL('image/jpeg',.82),'JPEG',x,y,s,s,undefined,'FAST')};
+  const cellTxt=(c,X1)=>{const v=c&&typeof c==='object'?c:{t:c};const t=doc.splitTextToSize(String(v.t??''),X1.w-2)[0]||'';
+    doc.setFont('helvetica',v.b?'bold':'normal');doc.setTextColor(...(v.c||INK));return t};
+  const header=()=>{doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(...BR);doc.text(company,M,12);
+    doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...GREY);doc.text(o.title,W-M,12,{align:'right'});doc.setDrawColor(...LINE);doc.setLineWidth(.3);doc.line(M,15,W-M,15)};
+  const colHead=y=>{doc.setFillColor(...PALE);doc.rect(M,y,W-2*M,7,'F');doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(...GREY);
+    if(PW)doc.text('PHOTO',M+1,y+4.8);X.forEach((c,i)=>doc.text(o.cols[i].h.toUpperCase(),c.a==='r'?c.x+c.w-1:c.x+1,y+4.8,{align:c.a==='r'?'right':'left'}));return y+8};
+  header();doc.setFont('helvetica','bold');doc.setFontSize(18);doc.setTextColor(...INK);doc.text(o.title,M,25);
+  doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...GREY);doc.splitTextToSize(o.sub||'',W-2*M).slice(0,2).forEach((t,k)=>doc.text(t,M,31+k*4.5));
+  let y=colHead(o.sub&&doc.splitTextToSize(o.sub,W-2*M).length>1?41:37);
+  const need=h=>{if(y+h>H-14){doc.addPage();header();y=colHead(20)}};
+  o.rows.forEach(r=>{
+    if(r.head){need(10+rh);doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(...BR);doc.text(r.head,M,y+6);y+=9;return}
+    need(rh);doc.setFontSize(o.photo?10:9);
+    if(PW)r.no?thumb(r.no,M,y+1,PW):0;
+    const ty=y+(o.photo?rh/2+1.3:4.9);
+    r.cells.forEach((c,i)=>{const t=cellTxt(c,X[i]);doc.setFontSize(o.photo?10:9);doc.text(t,X[i].a==='r'?X[i].x+X[i].w-1:X[i].x+1,ty,{align:X[i].a==='r'?'right':'left'})});
+    doc.setDrawColor(...LINE);doc.line(M,y+rh,W-M,y+rh);y+=rh;});
+  if(o.foot){need(8);doc.setFillColor(...PALE);doc.rect(M,y+.5,W-2*M,7,'F');doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...INK);
+    o.foot.forEach((t,i)=>doc.text(String(t),X[i].a==='r'?X[i].x+X[i].w-1:X[i].x+1,y+5.3,{align:X[i].a==='r'?'right':'left'}))}
   const pages=doc.getNumberOfPages();
   for(let p=1;p<=pages;p++){doc.setPage(p);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...GREY);
     doc.text([company,...((g.CFG.CATALOG||{}).CONTACT_LINES||[])].filter(Boolean).join('   ·   '),M,H-6);doc.text(`${p} / ${pages}`,W-M,H-6,{align:'right'})}
@@ -621,6 +730,7 @@ document.addEventListener('click',async e=>{
   if(!onPage())return;
   const cb=e.target.closest('[data-fsel]');
   if(cb){e.stopPropagation();const no=cb.dataset.fsel;cb.checked?ST.sel.add(no):ST.sel.delete(no);relist();return}
+  if(e.target.closest('.fs-tags'))return;
   const b=e.target.closest('[data-fs]');if(!b)return;
   const v=b.dataset.fs,i=v.indexOf(':'),a=i<0?v:v.slice(0,i),x=i<0?'':v.slice(i+1);
   if(b.tagName==='A')e.preventDefault();
@@ -633,7 +743,8 @@ document.addEventListener('click',async e=>{
     if(a==='open'){g.closeModal();return openDesign(x)}
     if(a==='selall'){filtered().forEach(d=>x==='1'?ST.sel.add(d.no):ST.sel.delete(d.no));return relist()}
     if(a==='selclear'){ST.sel.clear();return rerender()}
-    if(a==='pdf')return pdfModal();
+    if(a==='pdf')return pdfModal([...ST.sel],'Ready stock');
+    if(a==='pagepdf')return pagePdf();
     if(a==='share'){if(PDFOUT)try{await navigator.share({files:[PDFOUT.file],title:PDFOUT.name})}catch(err){}return}
     if(!isAdmin())return;
     if(a==='bulkph'){const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.multiple=true;inp.onchange=()=>{if(inp.files.length)bulkPhotosModal([...inp.files])};inp.click();return}
@@ -654,6 +765,11 @@ document.addEventListener('change',async e=>{
   try{
     if(t.id==='fscat'){ST.cat=t.value;return rerender()}
     if(t.id==='fssort'){ST.sort=t.value;return rerender()}
+    if(t.id==='fsmv'){ST.mv=t.value;return rerender()}
+    if(t.id==='fsown'){ST.own=t.value;return rerender()}
+    if(t.dataset&&t.dataset.fstag){const no=t.dataset.no;await setTag(no,{[t.dataset.fstag]:t.value||null});
+      t.className='fs-tag '+(t.dataset.fstag==='movement'?(t.value||'unset'):(t.value?'set':'unset'));
+      g.toast(`${no}: ${t.value?(MOVES[t.value]||t.value):'cleared'}`);relist();return}
     if(t.dataset&&t.dataset.fsphoto){const f=t.files[0];if(!f)return;const no=t.dataset.fsphoto;await setPhoto(no,f);g.closeModal();rerender();return openDesign(no)}
     if(t.id==='fs-dcat'){const no=t.dataset.no;if(t.value)await db.upsert(TB.dc,{design_no:no,category_id:t.value},'design_no');else await db.del(TB.dc,'design_no',no);
       await reload();rerender();g.toast('Category saved')}
