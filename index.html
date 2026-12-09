@@ -1247,7 +1247,7 @@ function vCatalog(id){
  <div class="stack">
   ${E?`<a class="btn pri big" href="#cadd-${id}">Add new design (take photo)</a><a class="btn big" href="#cpick-${id}">Add from design library</a>`:''}
   <a class="btn ok big" href="#cpdf-${id}" ${its.length?'':'style="pointer-events:none;opacity:.45"'}>Make PDF</a>
-  <button class="btn big" data-ca="tags" data-id="${id}" ${its.length?'':'disabled'}>Sample tags PDF (2" × 1" stickers)</button>
+  <button class="btn big" data-ca="tags" data-id="${id}" ${its.length?'':'disabled'}>Sample tags PDF (3" × 1.5" stickers)</button>
  </div>
  ${bad.length?`<div class="panel" style="background:var(--warnbg);border-color:#F3D9A8;margin-top:0">${bad.length} design${bad.length>1?'s are':' is'} missing a photo, GSM or width and will be left out of the PDF. Tap the design to fix it.</div>`:''}
  ${its.length?'':'<div class="list"><div class="empty">This catalog is empty.<br>Tap “Add new design” to add the first one.</div></div>'}
@@ -1564,10 +1564,10 @@ let PDF=null;
 /* ---------- sample tags: 2" x 1" stickers on A4, staple zones left and right ---------- */
 function tagsModal(id){
  const c=cat(id),its=catItems(id),miss=its.filter(i=>!(+i.d.gsm>0)||!(+i.d.width>0)).length;
- modal('Sample tags',`<p style="margin:0">${its.length} design${its.length===1?'':'s'} · 2" × 1" tags · 24 per A4 page, in catalog order.</p>
+ modal('Sample tags',`<p style="margin:0">${its.length} design${its.length===1?'':'s'} · 3" × 1.5" tags · 12 per A4 page, in catalog order.</p>
   ${miss?`<div class="panel" style="background:var(--warnbg);border-color:#F3D9A8;margin:10px 0 0">${miss} design${miss>1?'s have':' has'} no GSM or width yet; that part of the tag is left blank.</div>`:''}
   ${fld('copies','Tags per design','1','number','min="1" max="54" step="1" inputmode="numeric" required')}
-  <p class="sm mut" style="margin:0">Print at <b>100% / Actual size</b> (not "Fit to page") so each tag is exactly 2" × 1". Staple on the small circles at the left and right ends.</p>`,
+  <p class="sm mut" style="margin:0">Print at <b>100% / Actual size</b> (not "Fit to page") so each tag is exactly 3" × 1.5". Staple on the small circles at the left and right ends.</p>`,
   {submit:'Make tags PDF',onSubmit:async v=>{
    const n=Math.max(1,Math.min(54,Math.round(num(v.copies)||1)));busy(true,'Making tags…');
    try{const doc=tagsPdf(c,its,n);busy(false);closeModal();showPdf(id,c,doc,`${CFG.COMPANY||'Sample'} tags - ${c.name}`,`${its.length*n} tags`)}finally{busy(false)}
@@ -1591,7 +1591,8 @@ function logoMark(){
 function tagsPdf(c,its,copies){
  const {jsPDF}=window.jspdf;if(!jsPDF)throw new Error('The PDF tool did not load. Check the internet and refresh the page.');
  const doc=new jsPDF({unit:'mm',format:'a4'});
- const TW=50.8,TH=25.4,GX=5,GY=5,COLS=3,ROWS=8,X0=(210-COLS*TW-(COLS-1)*GX)/2,Y0=(297-ROWS*TH-(ROWS-1)*GY)/2+3,PAD=6.5;
+ // 3" x 1.5" tags; every size below is the 2" x 1" design scaled by K
+ const K=1.5,TW=76.2,TH=38.1,GX=8,GY=6,COLS=2,ROWS=6,X0=(210-COLS*TW-(COLS-1)*GX)/2,Y0=(297-ROWS*TH-(ROWS-1)*GY)/2+3,PAD=6.5*K;
  const BR=[162,0,19],INK=[28,28,30],GREY=[125,125,130],RULE=[214,214,218];
  const mk=logoMark(),u=WU()==='cm'?' cm':'"',company=(CFG.COMPANY||'Gopi Knitts').toUpperCase();
  const list=[];its.forEach(i=>{for(let k=0;k<copies;k++)list.push(i.d)});
@@ -1600,24 +1601,25 @@ function tagsPdf(c,its,copies){
   const k=n%per;
   if(k===0){if(n)doc.addPage();const p=Math.floor(n/per)+1;
    doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(160);
-   doc.text(`${c.name} · sample tags · print at 100% (Actual size) · page ${p}/${pages}`,105,Y0-6,{align:'center'})}
+   doc.text(`${c.name} · sample tags 3" × 1.5" · print at 100% (Actual size) · page ${p}/${pages}`,105,Y0-6,{align:'center'})}
   const x=X0+(k%COLS)*(TW+GX),y=Y0+Math.floor(k/COLS)*(TH+GY),L=x+PAD,R=x+TW-PAD;
   // cut line + staple points
-  doc.setDrawColor(200);doc.setLineWidth(.15);doc.rect(x,y,TW,TH);
-  doc.setDrawColor(175);doc.setLineWidth(.2);doc.circle(x+3.1,y+TH/2,.9,'S');doc.circle(x+TW-3.1,y+TH/2,.9,'S');
+  doc.setDrawColor(200);doc.setLineWidth(.2);doc.rect(x,y,TW,TH);
+  doc.setDrawColor(175);doc.setLineWidth(.25);doc.circle(x+3.1*K,y+TH/2,.9*K,'S');doc.circle(x+TW-3.1*K,y+TH/2,.9*K,'S');
   // brand row
-  let bx=L;if(mk){const h=5.2,w=h*mk.a;try{doc.addImage(mk.src,'PNG',L,y+2.6,w,h)}catch(e){}bx=L+w+1.6}
-  doc.setFont('helvetica','bold');doc.setFontSize(6.4);doc.setTextColor(...BR);doc.text(company,bx,y+6.3,{charSpace:.55});
+  let bx=L;if(mk){const h=5.2*K,w=h*mk.a;try{doc.addImage(mk.src,'PNG',L,y+2.6*K,w,h)}catch(e){}bx=L+w+1.6*K}
+  doc.setFont('helvetica','bold');doc.setFontSize(6.4*K);doc.setTextColor(...BR);doc.text(company,bx,y+6.3*K,{charSpace:.55*K});
   // design number
-  doc.setFont('helvetica','normal');doc.setFontSize(5);doc.setTextColor(...GREY);doc.text('DESIGN',L,y+11.2,{charSpace:.6});
-  const dn=String(d.design_no),dw=R-L;let fs=17;doc.setFont('helvetica','bold');doc.setFontSize(fs);while(fs>9&&doc.getTextWidth(dn)>dw){fs-=.5;doc.setFontSize(fs)}
-  doc.setTextColor(...INK);doc.text(dn,L,y+17.4);
+  doc.setFont('helvetica','normal');doc.setFontSize(5*K);doc.setTextColor(...GREY);doc.text('DESIGN',L,y+11.2*K,{charSpace:.6*K});
+  const dn=String(d.design_no),dw=R-L;let fs=17*K;doc.setFont('helvetica','bold');doc.setFontSize(fs);while(fs>9*K&&doc.getTextWidth(dn)>dw){fs-=.5;doc.setFontSize(fs)}
+  doc.setTextColor(...INK);doc.text(dn,L,y+17.4*K);
   // specs
-  doc.setDrawColor(...RULE);doc.setLineWidth(.2);doc.line(L,y+19.4,R,y+19.4);
-  const spec=(v,unit,xx,align)=>{doc.setFont('helvetica','bold');doc.setFontSize(7.6);doc.setTextColor(...INK);
-   if(align==='right'){doc.setFont('helvetica','normal');doc.setFontSize(5.6);const uw=doc.getTextWidth(unit);doc.setTextColor(...GREY);doc.text(unit,xx,y+23.2,{align:'right'});
-    doc.setFont('helvetica','bold');doc.setFontSize(7.6);doc.setTextColor(...INK);doc.text(v,xx-uw-1,y+23.2,{align:'right'})}
-   else{doc.text(v,xx,y+23.2);const vw=doc.getTextWidth(v);doc.setFont('helvetica','normal');doc.setFontSize(5.6);doc.setTextColor(...GREY);doc.text(unit,xx+vw+1,y+23.2)}};
+  doc.setDrawColor(...RULE);doc.setLineWidth(.25);doc.line(L,y+19.4*K,R,y+19.4*K);
+  const sy=y+23.2*K,VF=7.6*K,UF=5.6*K;
+  const spec=(v,unit,xx,align)=>{
+   if(align==='right'){doc.setFont('helvetica','normal');doc.setFontSize(UF);const uw=doc.getTextWidth(unit);doc.setTextColor(...GREY);doc.text(unit,xx,sy,{align:'right'});
+    doc.setFont('helvetica','bold');doc.setFontSize(VF);doc.setTextColor(...INK);doc.text(v,xx-uw-1.2,sy,{align:'right'})}
+   else{doc.setFont('helvetica','bold');doc.setFontSize(VF);doc.setTextColor(...INK);doc.text(v,xx,sy);const vw=doc.getTextWidth(v);doc.setFont('helvetica','normal');doc.setFontSize(UF);doc.setTextColor(...GREY);doc.text(unit,xx+vw+1.2,sy)}};
   spec(+d.gsm>0?fnum(d.gsm):'—','GSM',L,'left');
   spec(+d.width>0?fnum(d.width)+u:'—','WIDTH',R,'right');
  });
