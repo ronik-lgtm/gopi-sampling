@@ -11,9 +11,11 @@ const esc=s=>G().esc(s);
 const FC=Object.assign({SAME_DESIGNS:{'2307':'11581'},FACTORIES:{GK:'Gopi Knitts',GKPL:'Gopi Knitting Pvt Ltd'}},(window.APP_CONFIG||{}).FABRIC_STOCK||{});
 const FACS=['GK','GKPL'];
 const TB={u:'fabric_stock_uploads',l:'fabric_stock_lines',c:'fabric_stock_categories',dc:'fabric_stock_design_cats',a:'fabric_stock_aliases',t:'fabric_stock_design_tags'};
-const ST={uploads:[],lines:[],cats:[],dcats:[],aliases:[],loaded:false,missing:false,tab:'designs',q:'',cat:'',grade:'fresh',fac:'',sort:'rolls',sel:new Set(),tags:[],noTags:false,mv:'',own:''};
+const ST={uploads:[],lines:[],cats:[],dcats:[],aliases:[],loaded:false,missing:false,tab:'designs',q:'',cat:'',grade:'fresh',fac:'',sort:'rolls',sel:new Set(),tier:'',tags:[],noTags:false,mv:'',own:''};
 const OWNERS=FC.OWNERS||['Ronik','Shyam','Mehulbhai','Tusharbhai','Sunilbhai','Gaurav','Bunty'];
 const MOVES={running:'Running',dead:'Dead stock'};
+// automatic stock bands per category: [A from, B from] rolls; below B = C. Change here or in config.js FABRIC_STOCK.TIERS
+const TIERS=FC.TIERS||{BUBBLES:[40,24]};
 const LSK='gk-fabric-demo-v1';
 const uid=()=>crypto.randomUUID?crypto.randomUUID():'x'+Math.random().toString(36).slice(2)+Date.now();
 const isAdmin=()=>G().S.role==='admin';
@@ -305,6 +307,7 @@ function injectCss(){
 .fs-grid .h{background:#FAFAFA;font-size:11px;color:var(--mut)}
 .fs-tbl{border-collapse:collapse;font-size:13px}.fs-tbl th{text-align:left;font-weight:600;color:var(--mut,#64748b);padding:6px 8px;border-bottom:1px solid var(--line,#e5e7eb)}.fs-tbl td{padding:6px 8px;border-bottom:1px solid var(--line,#e5e7eb);word-break:break-all}
 .fs-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;background:var(--surface-2,#f1f5f9);white-space:nowrap}.fs-pill.ok{background:#DCFCE7;color:#166534}.fs-pill.bad{background:#FEE2E2;color:#991B1B}
+.fs-tier{display:inline-block;min-width:18px;text-align:center;font-weight:700;font-size:11px;border-radius:5px;padding:0 4px;color:#fff;background:#64748b}.fs-tier.tA{background:#1E8449}.fs-tier.tB{background:#B26A00}.fs-tier.tC{background:#C0392B}
 .fs-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px}
 .fs-tag{width:auto!important;min-height:0!important;height:28px;padding:2px 24px 2px 8px!important;font-size:12px!important;border-radius:8px!important}
 .fs-tag.unset{color:var(--mut,#6b7280)}.fs-tag.dead{background-color:#FEE2E2!important;color:#991B1B!important;border-color:#FCA5A5!important}
@@ -341,12 +344,26 @@ function filtered(){
     const n=ST.fac?sumG(d.f[ST.fac],ST.grade):sumG(d.g,ST.grade);
     if(Math.abs(n)<1e-9)return false;
     if(ST.cat&&(!d.cat||d.cat.id!==ST.cat))return false;
+    if(ST.tier&&tierOf(d)!==ST.tier)return false;
     if(ST.mv){const m=tagOf(d.no).movement||'';if(ST.mv==='none'?m:m!==ST.mv)return false}
     if(ST.own){const o=tagOf(d.no).owner||'';if(ST.own==='__none'?o:o!==ST.own)return false}
     if(q&&!(QK(d.no).includes(q)||QK(catName(d.cat)).includes(q)||d.lines.some(l=>QK(l.quality).includes(q))))return false;
     return true}).sort(ST.sort==='no'?(a,b)=>a.no.localeCompare(b.no,undefined,{numeric:true}):(a,b)=>tot(b)-tot(a)||a.no.localeCompare(b.no,undefined,{numeric:true}));
 }
 const tot=d=>ST.fac?sumG(d.f[ST.fac],ST.grade):sumG(d.g,ST.grade);
+const tierCut=c=>c?TIERS[QK(c.name)]||null:null;
+// band follows the roll count shown on screen (Fresh / All grades, factory chips)
+const tierOf=d=>{const c=tierCut(d.cat);if(!c)return null;const n=tot(d);return n>=c[0]?'A':n>=c[1]?'B':'C'};
+const catLbl=d=>catName(d.cat)+(tierOf(d)?' '+tierOf(d):'');
+function tierBar(){
+  const c=ST.cat&&catById(ST.cat),cut=tierCut(c);if(!cut)return '';
+  const t=ST.tier;ST.tier='';const base=filtered();ST.tier=t;
+  const n=k=>base.filter(d=>tierOf(d)===k).length,r=k=>fmt(base.filter(d=>tierOf(d)===k).reduce((a,d)=>a+tot(d),0));
+  return `<div class="fs-bar" style="margin-top:10px"><div class="chips">${chip(!ST.tier,'tier:',`All ${esc(c.name)} · ${base.length}`)}
+   ${chip(ST.tier==='A','tier:A',`${esc(c.name)} A · ${cut[0]}+ rolls · ${n('A')} design${n('A')===1?'':'s'}, ${r('A')}`)}
+   ${chip(ST.tier==='B','tier:B',`${esc(c.name)} B · ${cut[1]}–${cut[0]-1} · ${n('B')} design${n('B')===1?'':'s'}, ${r('B')}`)}
+   ${chip(ST.tier==='C','tier:C',`${esc(c.name)} C · under ${cut[1]} · ${n('C')} design${n('C')===1?'':'s'}, ${r('C')}`)}</div></div>`;
+}
 function vDesigns(){
   const cats=sortCats().filter(c=>[...snap().designs.values()].some(d=>d.cat&&d.cat.id===c.id));
   return `<div class="fs-bar">
@@ -361,10 +378,10 @@ function vDesigns(){
 }
 function designsBody(){
   const rows=filtered(),n=rows.reduce((a,d)=>a+tot(d),0);
-  if(!rows.length)return `<div class="panel"><div class="empty">Nothing matches.</div></div>`;
+  if(!rows.length)return tierBar()+`<div class="panel"><div class="empty">Nothing matches.</div></div>`;
   const allOn=rows.every(d=>ST.sel.has(d.no));
   const oth=ST.cat?snap().others.filter(o=>o.cat&&o.cat.id===ST.cat&&(!ST.fac||o.factory===ST.fac)&&(ST.grade==='all'||o.grade==='fresh')):[];
-  return `<div class="row" style="margin-top:10px"><span class="sm mut">${rows.length} design${rows.length>1?'s':''} · <b style="color:var(--ink)">${fmt(n)}</b> rolls ${ST.grade==='fresh'?'(fresh)':'(all grades)'}</span><span class="sp"></span><button class="btn ghost" data-fs="selall:${allOn?0:1}">${allOn?'Unselect all shown':'Select all shown'}</button></div>
+  return tierBar()+`<div class="row" style="margin-top:10px"><span class="sm mut">${rows.length} design${rows.length>1?'s':''} · <b style="color:var(--ink)">${fmt(n)}</b> rolls ${ST.grade==='fresh'?'(fresh)':'(all grades)'}</span><span class="sp"></span><button class="btn ghost" data-fs="selall:${allOn?0:1}">${allOn?'Unselect all shown':'Select all shown'}</button></div>
   <div class="list" style="margin-top:8px">${rows.map(rowHTML).join('')}</div>
   ${oth.length?`<h2 style="margin-top:18px">Also in ${esc(catName(catById(ST.cat)))} (no design no.)</h2>${othersTable(oth)}`:''}`;
 }
@@ -375,7 +392,7 @@ function rowHTML(d){
     [f.fresh&&(f.gr||f.second)?`Fresh ${fmt(f.fresh)}`:'',f.gr?`GR ${fmt(f.gr)}`:'',f.second?`2nd ${fmt(f.second)}`:''].filter(Boolean).join(' · ');
   return `<div class="fs-row" data-fs="open:${esc(d.no)}"><input type="checkbox" data-fsel="${esc(d.no)}" ${sel?'checked':''} aria-label="Select ${esc(d.no)}">
    <div class="fs-th">${ph?`<img src="${esc(ph)}" alt="" loading="lazy">`:'no<br>photo'}</div>
-   <div style="min-width:0"><span class="dno">${esc(d.no)}</span> <span class="sm mut">${esc(catName(d.cat))}${!multiW(W)&&W[0]&&W[0].w?' · '+esc(W[0].w):''}</span>
+   <div style="min-width:0"><span class="dno">${esc(d.no)}</span> <span class="sm mut">${esc(catName(d.cat))}${tierOf(d)?` <span class="fs-tier t${tierOf(d)}">${tierOf(d)}</span>`:''}${!multiW(W)&&W[0]&&W[0].w?' · '+esc(W[0].w):''}</span>
     ${multiW(W)?`<div class="fs-sub"><span class="pill" style="--c:#2D6A9F">${W.filter(x=>x.w).length} widths</span>${W.map(x=>`<span class="fs-w"><b>${esc(x.w||'n/a')}</b> ${fmt(x.n)}${ST.fac?'':`<i>${x.facs.join('+')}</i>`}</span>`).join('')}</div>`:''}
     ${extra?`<div class="fs-sub">${extra}</div>`:''}${ST.noTags?'':`<div class="fs-tags">${tagCtl(d.no)}</div>`}</div>
    <div class="fs-n"><b>${fmt(tot(d))}</b><div class="sm mut">${split||'&nbsp;'}</div></div></div>`;
@@ -611,7 +628,7 @@ async function buildPdf(items,o){
     items.forEach(d=>{if(y+rh>H-14){doc.addPage();header();y=20;hdr()}
       photo(d.no,cols[0],y,th,th);
       doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(...INK);doc.text(String(d.no),cols[1],y+7);
-      doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...GREY);doc.text(doc.splitTextToSize(catName(d.cat),34)[0],cols[1],y+12.5);
+      doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...GREY);doc.text(doc.splitTextToSize(catLbl(d),34)[0],cols[1],y+12.5);
       const det=[widthTxt(d),gradeTxt(d),splitTxt(d),tagT(d)].filter(Boolean).slice(0,3);
       doc.setTextColor(...INK);det.forEach((t,k)=>doc.text(doc.splitTextToSize(t,cols[3]-cols[2]-24)[0],cols[2],y+7+k*5));
       doc.setFont('helvetica','bold');doc.setFontSize(15);doc.setTextColor(...BR);doc.text(fmt(main(d)),cols[3]-1,y+9,{align:'right'});
@@ -621,7 +638,7 @@ async function buildPdf(items,o){
       const ph=H-y-70;photo(d.no,M,y,W-2*M,ph);y+=ph+10;
       doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(...BR);doc.text('DESIGN NO.',M,y,{charSpace:1.2});
       doc.setFontSize(30);doc.setTextColor(...INK);doc.text(String(d.no),M,y+12);
-      doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...GREY);doc.text([catName(d.cat),widthTxt(d)].filter(Boolean).join('  ·  '),M,y+20);
+      doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...GREY);doc.text([catLbl(d),widthTxt(d)].filter(Boolean).join('  ·  '),M,y+20);
       doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(...BR);doc.text('IN STOCK',W-M,y,{align:'right',charSpace:1.2});
       doc.setFontSize(30);doc.setTextColor(...INK);doc.text(`${fmt(main(d))}`,W-M-16,y+12,{align:'right'});doc.setFontSize(11);doc.setFont('helvetica','normal');doc.text('rolls',W-M,y+12,{align:'right'});
       doc.setFontSize(10);doc.setTextColor(...GREY);[gradeTxt(d),splitTxt(d),tagT(d)].filter(Boolean).forEach((t,k)=>doc.text(t,W-M,y+20+k*5.5,{align:'right'}))});
@@ -637,7 +654,7 @@ async function buildPdf(items,o){
       doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(...INK);doc.text(String(d.no),x,y+ih+8);
       doc.setFontSize(14);doc.setTextColor(...BR);doc.text(`${fmt(main(d))} rolls`,x+cw,y+ih+8,{align:'right'});
       doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(...GREY);
-      doc.text(doc.splitTextToSize([catName(d.cat),widthTxt(d)].filter(Boolean).join('  ·  '),cw)[0],x,y+ih+13.5);
+      doc.text(doc.splitTextToSize([catLbl(d),widthTxt(d)].filter(Boolean).join('  ·  '),cw)[0],x,y+ih+13.5);
       const sub=[gradeTxt(d),splitTxt(d),tagT(d)].filter(Boolean).join('   |   ');if(sub)doc.text(doc.splitTextToSize(sub,cw)[0],x,y+ih+18.5)});
   }
   const pages=doc.getNumberOfPages();
@@ -648,7 +665,7 @@ async function buildPdf(items,o){
 /* ---------------- "Download PDF" for whatever tab is open ---------------- */
 function viewTitle(){
   const c=ST.cat&&catById(ST.cat);
-  const t=[c?c.name:'',ST.mv==='none'?'Not marked':ST.mv==='dead'?'Dead':ST.mv==='running'?'Running':'',ST.own==='__none'?'No owner':ST.own?ST.own+"'s":'',ST.fac].filter(Boolean).join(' · ');
+  const t=[c?c.name+(ST.tier?' '+ST.tier:''):'',ST.mv==='none'?'Not marked':ST.mv==='dead'?'Dead':ST.mv==='running'?'Running':'',ST.own==='__none'?'No owner':ST.own?ST.own+"'s":'',ST.fac].filter(Boolean).join(' · ');
   return t?t+' stock':'Ready stock';
 }
 async function pagePdf(){
@@ -739,7 +756,8 @@ document.addEventListener('click',async e=>{
     if(a==='tab'){ST.tab=x;return rerender()}
     if(a==='grade'){ST.grade=x;return rerender()}
     if(a==='fac'){ST.fac=x;return rerender()}
-    if(a==='gocat'){ST.cat=x;ST.tab='designs';ST.grade='all';return rerender()}
+    if(a==='tier'){ST.tier=x;return relist()}
+    if(a==='gocat'){ST.cat=x;ST.tier='';ST.tab='designs';ST.grade='all';return rerender()}
     if(a==='open'){g.closeModal();return openDesign(x)}
     if(a==='selall'){filtered().forEach(d=>x==='1'?ST.sel.add(d.no):ST.sel.delete(d.no));return relist()}
     if(a==='selclear'){ST.sel.clear();return rerender()}
@@ -763,7 +781,7 @@ document.addEventListener('click',async e=>{
 document.addEventListener('change',async e=>{
   if(!onPage())return;const t=e.target,g=G();
   try{
-    if(t.id==='fscat'){ST.cat=t.value;return rerender()}
+    if(t.id==='fscat'){ST.cat=t.value;ST.tier='';return rerender()}
     if(t.id==='fssort'){ST.sort=t.value;return rerender()}
     if(t.id==='fsmv'){ST.mv=t.value;return rerender()}
     if(t.id==='fsown'){ST.own=t.value;return rerender()}
