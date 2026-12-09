@@ -218,6 +218,43 @@ async function setPhoto(no,file){
   }finally{g.busy(false)}
 }
 
+/* ---------------- bulk photos: files named by design no. (2389.jpg) ---------------- */
+function noFromFile(name){
+  let b=String(name).replace(/\.[a-z0-9]+$/i,'').trim();
+  b=b.replace(/\s*\(\d+\)$/,'').replace(/\s*copy(\s*\d+)?$/i,'').replace(/^(D\.?\s*NO\.?|DESIGN)\s*[-:.]?\s*/i,'').trim();
+  return b?normNo(b):null;
+}
+let BULK=[];
+function bulkPhotosModal(files){
+  const g=G(),inStock=snap().designs,seen={};
+  BULK=files.filter(f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp)$/i.test(f.name)).map(f=>({f,no:noFromFile(f.name)}));
+  BULK.forEach(b=>{if(b.no)seen[b.no]=(seen[b.no]||0)+1});
+  const skipped=files.length-BULK.length,rows=BULK.map((b,i)=>{
+    const has=b.no&&photoOf(b.no),stock=b.no&&inStock[b.no],dup=b.no&&seen[b.no]>1;
+    const st=!b.no?'<span class="fs-pill bad">No design no. in name</span>':dup?'<span class="fs-pill bad">Same design twice: last one wins</span>':has?'<span class="fs-pill">Has a photo</span>':stock?'<span class="fs-pill ok">New photo</span>':'<span class="fs-pill">Not in stock: goes to design library</span>';
+    return `<tr><td>${esc(b.f.name)}</td><td><b>${esc(b.no||'–')}</b></td><td>${st}</td></tr>`}).join('');
+  const nHas=BULK.filter(b=>b.no&&photoOf(b.no)).length;
+  g.modal('Bulk photo upload',`<p class="sm mut" style="margin:0">Each photo is saved to the design named in the file name (2389.jpg → design 2389). JPG or PNG; iPhone HEIC photos must be exported as JPG first.</p>
+   ${skipped?`<div class="fs-warn">${skipped} file(s) are not photos and were left out.</div>`:''}
+   ${nHas?`<label class="sm" style="display:flex;gap:8px;align-items:center;margin:10px 0 0"><input type="checkbox" id="fs-brep"> Replace the existing photo for ${nHas} design(s) that already have one</label>`:''}
+   <div style="max-height:52vh;overflow:auto;margin-top:10px"><table class="fs-tbl" style="width:100%"><thead><tr><th>File</th><th>Design</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`,
+   {submit:'Upload photos',onSubmit:async()=>{
+     const rep=!!(document.getElementById('fs-brep')||{}).checked,last={};
+     BULK.forEach(b=>{if(b.no)last[b.no]=b});
+     const todo=Object.values(last).filter(b=>rep||!photoOf(b.no));
+     if(!todo.length)throw new Error('Nothing to upload: every design here already has a photo. Tick “Replace” to overwrite.');
+     let ok=0;const bad=[];
+     try{
+       for(let i=0;i<todo.length;i++){const b=todo[i];g.busy(true,`Uploading photo ${i+1} of ${todo.length} (${b.no})…`);
+         try{const url=await g.api.upload(b.f,1600,.82),d=libOf(b.no);
+           if(d)await g.api.save('des',{id:d.id,swatch_url:url});else await g.api.save('des',{design_no:b.no,swatch_url:url});ok++}
+         catch(e){bad.push(b.f.name)}}
+     }finally{g.busy(false)}
+     if(g.fillLists)g.fillLists();rerender();
+     g.toast(`${ok} photo(s) saved`+(bad.length?`. Failed: ${bad.slice(0,4).join(', ')}${bad.length>4?'…':''}`:''),!!bad.length);
+   }});
+}
+
 /* ---------------- styles ---------------- */
 function injectCss(){
   if(document.getElementById('fabric-css'))return;
@@ -246,6 +283,8 @@ function injectCss(){
 .fs-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-top:8px}
 .fs-grid div{background:#fff;padding:7px 9px;font-size:13px;font-variant-numeric:tabular-nums}
 .fs-grid .h{background:#FAFAFA;font-size:11px;color:var(--mut)}
+.fs-tbl{border-collapse:collapse;font-size:13px}.fs-tbl th{text-align:left;font-weight:600;color:var(--mut,#64748b);padding:6px 8px;border-bottom:1px solid var(--line,#e5e7eb)}.fs-tbl td{padding:6px 8px;border-bottom:1px solid var(--line,#e5e7eb);word-break:break-all}
+.fs-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;background:var(--surface-2,#f1f5f9);white-space:nowrap}.fs-pill.ok{background:#DCFCE7;color:#166534}.fs-pill.bad{background:#FEE2E2;color:#991B1B}
 .fs-warn{background:var(--warnbg);border:1px solid #F3D9A8;border-radius:8px;padding:10px 12px;font-size:13px;margin-top:10px}
 .fs-ok{background:var(--okbg);border:1px solid #CDE8D5;border-radius:8px;padding:10px 12px;font-size:13px;margin-top:10px}
 .fs-up{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:10px}
@@ -265,7 +304,7 @@ function view(){
   dl.forEach(d=>FACS.forEach(f=>tot[f]+=sumG(d.f[f],'all')));s.others.forEach(o=>tot[o.factory]+=o.rolls);
   const asOn=FACS.map(f=>{const u=latest(f);return `<div class="fs-kpi"><div class="l">${f}</div><div class="v">${fmt(tot[f])}</div><div class="s">${u?`rolls · as on ${G().fd(u.report_date)}`:'no upload yet'}</div></div>`}).join('');
   const fresh=dl.filter(d=>d.g.fresh>0).length;
-  const head=`<div class="row"><h1>Fabric stock</h1><span class="sp"></span>${admin?`<button class="btn pri" data-fs="upload">Upload stock PDF</button>`:''}</div>
+  const head=`<div class="row"><h1>Fabric stock</h1><span class="sp"></span>${canEdit()?`<button class="btn" data-fs="bulkph">Bulk photos</button>`:''}${admin?`<button class="btn pri" data-fs="upload">Upload stock PDF</button>`:''}</div>
   <div class="fs-top"><div class="fs-kpi"><div class="l">Total</div><div class="v">${fmt(tot.GK+tot.GKPL)}</div><div class="s">rolls · ${fresh} designs in fresh stock</div></div>${asOn}</div>
   <div class="fs-bar"><div class="chips">${chip(ST.tab==='designs','tab:designs','Designs')}${chip(ST.tab==='cats','tab:cats','Categories')}${chip(ST.tab==='others','tab:others',`Without design no. · ${s.others.length}`)}${chip(ST.tab==='changes','tab:changes','Changes')}${chip(ST.tab==='uploads','tab:uploads','Uploads')}</div></div>`;
   if(!ST.uploads.length)return head+`<div class="panel"><div class="empty">No stock yet.${admin?' Tap <b>Upload stock PDF</b> and choose the GK and GKPL “TOTAL STOCK” PDFs (you can pick both at once).':' Ronik will upload the stock PDFs.'}</div></div>`;
@@ -597,6 +636,7 @@ document.addEventListener('click',async e=>{
     if(a==='pdf')return pdfModal();
     if(a==='share'){if(PDFOUT)try{await navigator.share({files:[PDFOUT.file],title:PDFOUT.name})}catch(err){}return}
     if(!isAdmin())return;
+    if(a==='bulkph'){const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.multiple=true;inp.onchange=()=>{if(inp.files.length)bulkPhotosModal([...inp.files])};inp.click();return}
     if(a==='upload'){const inp=document.createElement('input');inp.type='file';inp.accept='application/pdf,.pdf';inp.multiple=true;inp.onchange=()=>{if(inp.files.length)readFiles([...inp.files])};inp.click();return}
     if(a==='rmpend'){PEND=PEND.filter(p=>p.id!==x);const el=document.querySelector(`[data-pid="${x}"]`);if(el)el.remove();if(!PEND.length)g.closeModal();return}
     if(a==='newcat')return newCatModal();
