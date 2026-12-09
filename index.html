@@ -1089,6 +1089,7 @@ function vCatalog(id){
  <div class="stack">
   ${E?`<a class="btn pri big" href="#cadd-${id}">Add new design (take photo)</a><a class="btn big" href="#cpick-${id}">Add from design library</a>`:''}
   <a class="btn ok big" href="#cpdf-${id}" ${its.length?'':'style="pointer-events:none;opacity:.45"'}>Make PDF</a>
+  <button class="btn big" data-ca="tags" data-id="${id}" ${its.length?'':'disabled'}>Sample tags PDF (2" × 1" stickers)</button>
  </div>
  ${bad.length?`<div class="panel" style="background:var(--warnbg);border-color:#F3D9A8;margin-top:0">${bad.length} design${bad.length>1?'s are':' is'} missing a photo, GSM or width and will be left out of the PDF. Tap the design to fix it.</div>`:''}
  ${its.length?'':'<div class="list"><div class="empty">This catalog is empty.<br>Tap “Add new design” to add the first one.</div></div>'}
@@ -1402,6 +1403,78 @@ async function buildPdf(c,items,layout,rates){
  return doc;
 }
 let PDF=null;
+/* ---------- sample tags: 2" x 1" stickers on A4, staple zones left and right ---------- */
+function tagsModal(id){
+ const c=cat(id),its=catItems(id),miss=its.filter(i=>!(+i.d.gsm>0)||!(+i.d.width>0)).length;
+ modal('Sample tags',`<p style="margin:0">${its.length} design${its.length===1?'':'s'} · 2" × 1" tags · 24 per A4 page, in catalog order.</p>
+  ${miss?`<div class="panel" style="background:var(--warnbg);border-color:#F3D9A8;margin:10px 0 0">${miss} design${miss>1?'s have':' has'} no GSM or width yet; that part of the tag is left blank.</div>`:''}
+  ${fld('copies','Tags per design','1','number','min="1" max="54" step="1" inputmode="numeric" required')}
+  <p class="sm mut" style="margin:0">Print at <b>100% / Actual size</b> (not "Fit to page") so each tag is exactly 2" × 1". Staple on the small circles at the left and right ends.</p>`,
+  {submit:'Make tags PDF',onSubmit:async v=>{
+   const n=Math.max(1,Math.min(54,Math.round(num(v.copies)||1)));busy(true,'Making tags…');
+   try{const doc=tagsPdf(c,its,n);busy(false);closeModal();showPdf(id,c,doc,`${CFG.COMPANY||'Sample'} tags - ${c.name}`,`${its.length*n} tags`)}finally{busy(false)}
+   return false}});
+}
+// the "G" mark only (top part of the logo, above the wordmark), cropped once from the page logo
+let MARK=null;
+function logoMark(){
+ if(MARK!==null)return MARK;MARK=false;
+ const im=$('#biglogo');if(!im||!im.naturalWidth)return MARK;
+ try{const c=document.createElement('canvas'),W=c.width=im.naturalWidth,H=c.height=im.naturalHeight,g=c.getContext('2d');g.drawImage(im,0,0);
+  const px=g.getImageData(0,0,W,H).data,ink=(x,y)=>{const i=(y*W+x)*4;return px[i+3]>40&&(px[i]<225||px[i+1]<225||px[i+2]<225)};
+  const rowInk=y=>{for(let x=0;x<W;x++)if(ink(x,y))return true;return false};
+  let top=0;while(top<H&&!rowInk(top))top++;let bot=top;while(bot<H&&rowInk(bot))bot++; // first band of ink = the mark
+  let l=W,r=0;for(let y=top;y<bot;y++)for(let x=0;x<W;x++)if(ink(x,y)){if(x<l)l=x;if(x>r)r=x}
+  if(bot-top<10||r<=l)return MARK;
+  const o=document.createElement('canvas');o.width=r-l+1;o.height=bot-top;o.getContext('2d').drawImage(c,l,top,o.width,o.height,0,0,o.width,o.height);
+  MARK={src:o.toDataURL('image/png'),a:o.width/o.height}}catch(e){MARK=false}
+ return MARK;
+}
+function tagsPdf(c,its,copies){
+ const {jsPDF}=window.jspdf;if(!jsPDF)throw new Error('The PDF tool did not load. Check the internet and refresh the page.');
+ const doc=new jsPDF({unit:'mm',format:'a4'});
+ const TW=50.8,TH=25.4,GX=5,GY=5,COLS=3,ROWS=8,X0=(210-COLS*TW-(COLS-1)*GX)/2,Y0=(297-ROWS*TH-(ROWS-1)*GY)/2+3,PAD=6.5;
+ const BR=[162,0,19],INK=[28,28,30],GREY=[125,125,130],RULE=[214,214,218];
+ const mk=logoMark(),u=WU()==='cm'?' cm':'"',company=(CFG.COMPANY||'Gopi Knitts').toUpperCase();
+ const list=[];its.forEach(i=>{for(let k=0;k<copies;k++)list.push(i.d)});
+ const per=COLS*ROWS,pages=Math.ceil(list.length/per);
+ list.forEach((d,n)=>{
+  const k=n%per;
+  if(k===0){if(n)doc.addPage();const p=Math.floor(n/per)+1;
+   doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(160);
+   doc.text(`${c.name} · sample tags · print at 100% (Actual size) · page ${p}/${pages}`,105,Y0-6,{align:'center'})}
+  const x=X0+(k%COLS)*(TW+GX),y=Y0+Math.floor(k/COLS)*(TH+GY),L=x+PAD,R=x+TW-PAD;
+  // cut line + staple points
+  doc.setDrawColor(200);doc.setLineWidth(.15);doc.rect(x,y,TW,TH);
+  doc.setDrawColor(175);doc.setLineWidth(.2);doc.circle(x+3.1,y+TH/2,.9,'S');doc.circle(x+TW-3.1,y+TH/2,.9,'S');
+  // brand row
+  let bx=L;if(mk){const h=5.2,w=h*mk.a;try{doc.addImage(mk.src,'PNG',L,y+2.6,w,h)}catch(e){}bx=L+w+1.6}
+  doc.setFont('helvetica','bold');doc.setFontSize(6.4);doc.setTextColor(...BR);doc.text(company,bx,y+6.3,{charSpace:.55});
+  // design number
+  doc.setFont('helvetica','normal');doc.setFontSize(5);doc.setTextColor(...GREY);doc.text('DESIGN',L,y+11.2,{charSpace:.6});
+  const dn=String(d.design_no),dw=R-L;let fs=17;doc.setFont('helvetica','bold');doc.setFontSize(fs);while(fs>9&&doc.getTextWidth(dn)>dw){fs-=.5;doc.setFontSize(fs)}
+  doc.setTextColor(...INK);doc.text(dn,L,y+17.4);
+  // specs
+  doc.setDrawColor(...RULE);doc.setLineWidth(.2);doc.line(L,y+19.4,R,y+19.4);
+  const spec=(v,unit,xx,align)=>{doc.setFont('helvetica','bold');doc.setFontSize(7.6);doc.setTextColor(...INK);
+   if(align==='right'){doc.setFont('helvetica','normal');doc.setFontSize(5.6);const uw=doc.getTextWidth(unit);doc.setTextColor(...GREY);doc.text(unit,xx,y+23.2,{align:'right'});
+    doc.setFont('helvetica','bold');doc.setFontSize(7.6);doc.setTextColor(...INK);doc.text(v,xx-uw-1,y+23.2,{align:'right'})}
+   else{doc.text(v,xx,y+23.2);const vw=doc.getTextWidth(v);doc.setFont('helvetica','normal');doc.setFontSize(5.6);doc.setTextColor(...GREY);doc.text(unit,xx+vw+1,y+23.2)}};
+  spec(+d.gsm>0?fnum(d.gsm):'—','GSM',L,'left');
+  spec(+d.width>0?fnum(d.width)+u:'—','WIDTH',R,'right');
+ });
+ return doc;
+}
+function showPdf(id,c,doc,base,what){
+ const name=base.replace(/[\\/:*?"<>|]+/g,'-')+'.pdf',blob=doc.output('blob');if(PDF&&PDF.url)URL.revokeObjectURL(PDF.url);
+ PDF={name,blob,url:URL.createObjectURL(blob),file:new File([blob],name,{type:'application/pdf'})};
+ const canShare=!!(navigator.canShare&&navigator.canShare({files:[PDF.file]}));
+ $('#app').innerHTML=`<div class="narrow"><a class="back" href="#c-${id}">‹ Back to ${esc(c.name)}</a>
+ <div class="panel ready"><div class="tickbig">✓</div><h1>PDF is ready</h1><p class="mut">${esc(name)}<br>${what} · ${(blob.size/1048576).toFixed(1)} MB</p>
+ <div class="stack">${canShare?'<button class="btn ok big" data-ca="pshare">Share (WhatsApp, Email…)</button>':''}
+ <a class="btn pri big" href="${PDF.url}" download="${esc(name)}">Download PDF</a>
+ <button class="btn big" data-ca="pview">Open / preview</button></div></div></div>`;
+}
 async function makePdf(id){
  if(!window.jspdf){toast('The PDF tool did not load. Check the internet and refresh the page.',true);return}
  const c=cat(id),its=catItems(id).filter(i=>catReady(i.d)),lay=document.querySelector('.choice.on')?.dataset.lay||'one';
@@ -1437,6 +1510,7 @@ async function catAction(a,t){
    for(const did of ids){if(!S.citems.some(i=>i.catalog_id===id&&i.design_id===did))await api.save('citem',{catalog_id:id,design_id:did,position:pos++})}
    busy(false);S.pickSel.clear();toast(`Added ${ids.length} ✓`);location.hash='c-'+id;return}
   if(a==='pdfgo')return makePdf(id);
+  if(a==='tags'){if(!window.jspdf)return toast('The PDF tool did not load. Check the internet and refresh the page.',true);return tagsModal(id)}
   if(a==='pshare'){try{await navigator.share({files:[PDF.file],title:PDF.name})}catch(e){if(e.name!=='AbortError')toast('Sharing did not work. Please use Download.',true)}return}
   if(a==='pview'){window.open(PDF.url,'_blank');return}
   if(a==='dsave'){const g=num($('#cg-gsm').value),w=num($('#cg-wid').value);if(g!=null&&!(g>0))return toast('GSM must be more than 0.',true);if(w!=null&&!(w>0))return toast('Width must be more than 0.',true);await api.save('des',{id,gsm:g,width:w});toast('Saved');route();return}
