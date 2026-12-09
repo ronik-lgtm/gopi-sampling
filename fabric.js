@@ -203,7 +203,7 @@ const tagTxt=no=>{const t=tagOf(no);return [t.movement?MOVES[t.movement]:'',t.ow
 
 /* ---------------- stock ---------------- */
 const zero=()=>({fresh:0,gr:0,second:0});
-const sumG=(o,g)=>g==='all'?o.fresh+o.gr+o.second:o[g]||0;
+const sumG=(o,g)=>g==='all'||g==='allc'?o.fresh+o.gr+o.second:g==='fg'?o.fresh+o.gr:o[g]||0;
 function snapshot(which){ // which: 'latest' | 'previous'
   const ups=FACS.map(f=>which==='latest'?latest(f):previous(f)).filter(Boolean),ids=new Set(ups.map(u=>u.id));
   const dmap=new Map(),others=[];
@@ -571,12 +571,13 @@ function pdfModal(nos,defTitle,keepOrder){
   g.modal('Make stock PDF',`<p class="sm mut" style="margin:0">${n} design${n>1?'s':''} · stock as on ${FACS.map(f=>latest(f)?`${f} ${g.fd(latest(f).report_date)}`:'').filter(Boolean).join(', ')}</p>
    ${g.fld('title','Title on the PDF',defTitle||'Ready stock','text','required')}
    <div><label for="f-lay">Layout</label><select id="f-lay" name="lay"><option value="grid">6 per page (photo cards)</option><option value="one">1 per page (big photo)</option><option value="list">List with small photos</option></select></div>
-   <div><label for="f-grd">Stock to show</label><select id="f-grd" name="grd"><option value="fresh">Fresh only</option><option value="all" ${ST.grade==='all'?'selected':''}>Fresh + GR + Second (shown separately)</option></select></div>
+   <div><label for="f-grd">Stock to show</label><select id="f-grd" name="grd"><option value="fresh">Fresh only</option><option value="fg">Fresh + GR as one total (grades not mentioned)</option><option value="all" ${ST.grade==='all'?'selected':''}>Fresh + GR + Second (shown separately)</option><option value="allc">Fresh + GR + Second as one total (grades not mentioned)</option></select></div>
    ${ST.fac?`<p class="sm" style="margin:0">Only <b>${ST.fac}</b> stock (the factory filter is on).</p>`:`<label class="sm" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="split" style="width:auto"> Show GK / GKPL split</label>`}
    ${ST.noTags?'':`<label class="sm" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="tags" style="width:auto" ${ST.mv||ST.own?'checked':''}> Show running / dead and owner (internal use)</label>`}
    <p class="sm mut" style="margin:0">Designs with no photo get a blank box. Add photos from the design or the design library.</p>`,
    {submit:'Create PDF',onSubmit:async v=>{
      const s=snap(),items=nos.map(no=>s.designs.get(no)).filter(Boolean);if(!keepOrder)items.sort((a,b)=>a.no.localeCompare(b.no,undefined,{numeric:true}));
+     const keep=items.filter(d=>sumG(ST.fac?d.f[ST.fac]:d.g,v.grd)>0);if(keep.length)items.splice(0,items.length,...keep);
      if(!items.length)throw new Error('None of the selected designs has stock now');
      g.busy(true,'Preparing photos…');let doc;
      try{doc=await buildPdf(items,{title:v.title.trim()||'Ready stock',lay:v.lay,grd:v.grd,split:!!v.split&&!ST.fac,fac:ST.fac,tags:!!v.tags})}finally{g.busy(false)}
@@ -606,10 +607,10 @@ async function buildPdf(items,o){
   const dateTxt=asOn?new Date(asOn+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'';
   const company=g.CFG.COMPANY||'';
   const gg=d=>o.fac?d.f[o.fac]:d.g;
-  const main=d=>o.grd==='all'?sumG(gg(d),'all'):gg(d).fresh;
+  const main=d=>sumG(gg(d),o.grd);
   const gradeTxt=d=>o.grd==='all'?[['Fresh',gg(d).fresh],['GR',gg(d).gr],['Second',gg(d).second]].filter(x=>x[1]).map(x=>`${x[0]} ${fmt(x[1])}`).join('  ·  '):'';
-  const splitTxt=d=>o.split?FACS.map(f=>{const v=o.grd==='all'?sumG(d.f[f],'all'):d.f[f].fresh;return v?`${f} ${fmt(v)}`:''}).filter(Boolean).join('  ·  '):'';
-  const widthTxt=d=>widthLabel(d,o.grd==='all'?'all':'fresh',o.fac);
+  const splitTxt=d=>o.split?FACS.map(f=>{const v=sumG(d.f[f],o.grd);return v?`${f} ${fmt(v)}`:''}).filter(Boolean).join('  ·  '):'';
+  const widthTxt=d=>widthLabel(d,o.grd,o.fac);
   const tagT=d=>o.tags?tagTxt(d.no):'';
   const header=()=>{doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(...BR);doc.text(company,M,12);
     doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...GREY);doc.text(`${o.title}  ·  Stock as on ${dateTxt}`,W-M,12,{align:'right'});
