@@ -193,11 +193,15 @@ async function setTag(no,patch){
   await db.upsert(TB.t,row,'design_no');
   if(!G().DEMO){const i=ST.tags.findIndex(t=>t.design_no===no);if(i>=0)ST.tags[i]={...ST.tags[i],...row};else ST.tags.push(row)}
 }
-function tagCtl(no){
+// rows without a design no. are tagged by factory + PDF quality text + panna (stays the same across uploads)
+const okey=o=>`Q:${o.factory}|${QK(o.quality)}|${pannaOf(o)||''}`;
+function tagPass(key){const t=tagOf(key),m=t.movement||'',o=t.owner||'';
+  if(ST.mv&&(ST.mv==='none'?m:m!==ST.mv))return false;if(ST.own&&(ST.own==='__none'?o:o!==ST.own))return false;return true}
+function tagCtl(no,lbl){
   if(ST.noTags)return '';const t=tagOf(no);
   if(!isAdmin())return (t.movement?`<span class="pill" style="--c:${t.movement==='dead'?'#C0392B':'#1E8449'}">${MOVES[t.movement]}</span> `:'')+(t.owner?`<span class="pill" style="--c:#5B4B8A">${esc(t.owner)}</span>`:'');
-  return `<select data-fstag="movement" data-no="${esc(no)}" class="fs-tag ${t.movement||'unset'}" aria-label="Running or dead stock"><option value="">Running / Dead?</option>${Object.entries(MOVES).map(([k,v])=>`<option value="${k}" ${t.movement===k?'selected':''}>${v}</option>`).join('')}</select>
-   <select data-fstag="owner" data-no="${esc(no)}" class="fs-tag ${t.owner?'set':'unset'}" aria-label="Owner"><option value="">Owner?</option>${OWNERS.map(o=>`<option ${t.owner===o?'selected':''}>${esc(o)}</option>`).join('')}${t.owner&&!OWNERS.includes(t.owner)?`<option selected>${esc(t.owner)}</option>`:''}</select>`;
+  return `<select data-fstag="movement" data-no="${esc(no)}" data-lbl="${esc(lbl||no)}" class="fs-tag ${t.movement||'unset'}" aria-label="Running or dead stock"><option value="">Running / Dead?</option>${Object.entries(MOVES).map(([k,v])=>`<option value="${k}" ${t.movement===k?'selected':''}>${v}</option>`).join('')}</select>
+   <select data-fstag="owner" data-no="${esc(no)}" data-lbl="${esc(lbl||no)}" class="fs-tag ${t.owner?'set':'unset'}" aria-label="Owner"><option value="">Owner?</option>${OWNERS.map(o=>`<option ${t.owner===o?'selected':''}>${esc(o)}</option>`).join('')}${t.owner&&!OWNERS.includes(t.owner)?`<option selected>${esc(t.owner)}</option>`:''}</select>`;
 }
 const tagTxt=no=>{const t=tagOf(no);return [t.movement?MOVES[t.movement]:'',t.owner?'Owner: '+t.owner:''].filter(Boolean).join('  ·  ')};
 
@@ -370,20 +374,20 @@ function vDesigns(){
    <div class="chips">${chip(ST.grade==='fresh','grade:fresh','Fresh')}${chip(ST.grade==='all','grade:all','All grades')}</div>
    <div class="chips">${chip(!ST.fac,'fac:','Both factories')}${chip(ST.fac==='GK','fac:GK','GK')}${chip(ST.fac==='GKPL','fac:GKPL','GKPL')}</div>
    <select id="fscat" aria-label="Category" style="width:auto"><option value="">All categories</option>${cats.map(c=>`<option value="${c.id}" ${ST.cat===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
-   ${ST.noTags?'':`<select id="fsmv" aria-label="Running or dead" style="width:auto"><option value="">Running + dead</option>${Object.entries(MOVES).map(([k,v])=>`<option value="${k}" ${ST.mv===k?'selected':''}>${v}</option>`).join('')}<option value="none" ${ST.mv==='none'?'selected':''}>Not marked</option></select>
-   <select id="fsown" aria-label="Owner" style="width:auto"><option value="">All owners</option>${OWNERS.map(o=>`<option ${ST.own===o?'selected':''}>${esc(o)}</option>`).join('')}<option value="__none" ${ST.own==='__none'?'selected':''}>No owner</option></select>`}
+   ${ST.noTags?'':tagFilters()}
    <select id="fssort" aria-label="Sort" style="width:auto"><option value="rolls" ${ST.sort==='rolls'?'selected':''}>Most rolls first</option><option value="no" ${ST.sort==='no'?'selected':''}>Design no.</option></select></div>
   <div style="margin-top:10px"><input id="fsq" type="search" placeholder="Search design no., category or quality…" value="${esc(ST.q)}" aria-label="Search"></div>
   <div id="fslst">${designsBody()}</div>`;
 }
 function designsBody(){
   const rows=filtered(),n=rows.reduce((a,d)=>a+tot(d),0);
-  if(!rows.length)return tierBar()+`<div class="panel"><div class="empty">Nothing matches.</div></div>`;
+  const oth=ST.cat&&!ST.tier?snap().others.filter(o=>o.cat&&o.cat.id===ST.cat&&(!ST.fac||o.factory===ST.fac)&&(ST.grade==='all'||o.grade==='fresh')&&tagPass(okey(o))):[];
+  const othH=oth.length?`<h2 style="margin-top:18px">Also in ${esc(catName(catById(ST.cat)))} (no design no.)</h2>${othersTable(oth)}`:'';
+  if(!rows.length)return tierBar()+`<div class="panel"><div class="empty">No designs match.</div></div>`+othH;
   const allOn=rows.every(d=>ST.sel.has(d.no));
-  const oth=ST.cat?snap().others.filter(o=>o.cat&&o.cat.id===ST.cat&&(!ST.fac||o.factory===ST.fac)&&(ST.grade==='all'||o.grade==='fresh')):[];
   return tierBar()+`<div class="row" style="margin-top:10px"><span class="sm mut">${rows.length} design${rows.length>1?'s':''} · <b style="color:var(--ink)">${fmt(n)}</b> rolls ${ST.grade==='fresh'?'(fresh)':'(all grades)'}</span><span class="sp"></span><button class="btn ghost" data-fs="selall:${allOn?0:1}">${allOn?'Unselect all shown':'Select all shown'}</button></div>
   <div class="list" style="margin-top:8px">${rows.map(rowHTML).join('')}</div>
-  ${oth.length?`<h2 style="margin-top:18px">Also in ${esc(catName(catById(ST.cat)))} (no design no.)</h2>${othersTable(oth)}`:''}`;
+  ${othH}`;
 }
 function rowHTML(d){
   const ph=photoOf(d.no),sel=ST.sel.has(d.no),f=ST.fac?d.f[ST.fac]:d.g,W=widthsOf(d,ST.grade,ST.fac);
@@ -398,14 +402,17 @@ function rowHTML(d){
    <div class="fs-n"><b>${fmt(tot(d))}</b><div class="sm mut">${split||'&nbsp;'}</div></div></div>`;
 }
 function othersTable(L){
-  return `<div class="scroll" style="margin-top:8px;background:#fff"><table class="t"><tr><th>Quality (as in PDF)</th><th>Category</th><th>Factory</th><th>Panna</th><th class="n">Rolls</th>${isAdmin()?'<th></th>':''}</tr>
-  ${L.map(o=>`<tr><td>${esc(o.quality)}${o.grade!=='fresh'?` <span class="pill" style="--c:#B26A00">${GRADES[o.grade]}</span>`:''}</td><td class="sm">${esc(catName(o.cat))}</td><td class="sm">${o.factory}</td><td class="sm">${esc(pannaOf(o)||'—')}</td><td class="n"><b>${fmt(o.rolls)}</b></td>
+  return `<div class="scroll" style="margin-top:8px;background:#fff"><table class="t"><tr><th>Quality (as in PDF)</th><th>Category</th><th>Factory</th><th>Panna</th><th class="n">Rolls</th>${ST.noTags?'':'<th>Running / dead · owner</th>'}${isAdmin()?'<th></th>':''}</tr>
+  ${L.map(o=>`<tr><td>${esc(o.quality)}${o.grade!=='fresh'?` <span class="pill" style="--c:#B26A00">${GRADES[o.grade]}</span>`:''}</td><td class="sm">${esc(catName(o.cat))}</td><td class="sm">${o.factory}</td><td class="sm">${esc(pannaOf(o)||'—')}</td><td class="n"><b>${fmt(o.rolls)}</b></td>${ST.noTags?'':`<td><div class="fs-tags" style="margin:0;flex-wrap:nowrap">${tagCtl(okey(o),o.quality)}</div></td>`}
    ${isAdmin()?`<td><button class="btn" data-fs="alias:${esc(QK(o.quality))}">Link to design</button></td>`:''}</tr>`).join('')}</table></div>`;
 }
+function tagFilters(){return `<select id="fsmv" aria-label="Running or dead" style="width:auto"><option value="">Running + dead</option>${Object.entries(MOVES).map(([k,v])=>`<option value="${k}" ${ST.mv===k?'selected':''}>${v}</option>`).join('')}<option value="none" ${ST.mv==='none'?'selected':''}>Not marked</option></select>
+   <select id="fsown" aria-label="Owner" style="width:auto"><option value="">All owners</option>${OWNERS.map(o=>`<option ${ST.own===o?'selected':''}>${esc(o)}</option>`).join('')}<option value="__none" ${ST.own==='__none'?'selected':''}>No owner</option></select>`}
 function vOthers(){
-  const L=snap().others.slice().sort((a,b)=>catName(a.cat).localeCompare(catName(b.cat))||b.rolls-a.rolls);
+  const L=snap().others.filter(o=>tagPass(okey(o))).sort((a,b)=>catName(a.cat).localeCompare(catName(b.cat))||b.rolls-a.rolls);
   const n=L.reduce((a,o)=>a+o.rolls,0);
   return `<p class="sm mut" style="margin:12px 0 0">Rows where the PDF has no design number (e.g. GAWAN 42", MIX SECOND). They count in the totals. ${isAdmin()?'If a row is really a design, tap <b>Link to design</b> — it is remembered for every future upload.':''}</p>
+  ${ST.noTags?'':`<div class="fs-bar">${tagFilters()}</div>`}
   <p class="sm" style="margin:6px 0 0"><b>${L.length}</b> rows · <b>${fmt(n)}</b> rolls</p>${L.length?othersTable(L):''}`;
 }
 function catRows(){
@@ -678,9 +685,9 @@ async function pagePdf(){
     return await run({title:'Stock by category',cols:[{h:'Category',w:3},{h:'Designs',w:1,a:'r'},{h:'GK',w:1,a:'r'},{h:'GKPL',w:1,a:'r'},{h:'Total',w:1,a:'r'},{h:'Fresh',w:1,a:'r'}],
       rows:rows.map(r=>({cells:[r.c?r.c.name:'No category',r.d||'-',fmt(r.GK),fmt(r.GKPL),{t:fmt(r.GK+r.GKPL),b:1},fmt(r.fresh)]})),
       foot:['Total',rows.reduce((a,r)=>a+r.d,0),fmt(rows.reduce((a,r)=>a+r.GK,0)),fmt(rows.reduce((a,r)=>a+r.GKPL,0)),fmt(rows.reduce((a,r)=>a+r.GK+r.GKPL,0)),fmt(rows.reduce((a,r)=>a+r.fresh,0))]},'Stock by category')}
-  if(ST.tab==='others'){const L=snap().others.slice().sort((a,b)=>catName(a.cat).localeCompare(catName(b.cat))||b.rolls-a.rolls);
-    return await run({title:'Stock without design no.',cols:[{h:'Quality (as in PDF)',w:4},{h:'Category',w:2},{h:'Grade',w:1},{h:'Factory',w:1},{h:'Panna',w:1},{h:'Rolls',w:1,a:'r'}],
-      rows:L.map(o=>({cells:[o.quality,catName(o.cat),GRADES[o.grade],o.factory,pannaOf(o)||'-',{t:fmt(o.rolls),b:1}]})),foot:['Total','','','','',fmt(L.reduce((a,o)=>a+o.rolls,0))]},'Without design no')}
+  if(ST.tab==='others'){const L=snap().others.filter(o=>tagPass(okey(o))).sort((a,b)=>catName(a.cat).localeCompare(catName(b.cat))||b.rolls-a.rolls);
+    return await run({title:'Stock without design no.',cols:[{h:'Quality (as in PDF)',w:4},{h:'Category',w:2},{h:'Grade',w:1},{h:'Factory',w:1},{h:'Panna',w:1},{h:'Status / owner',w:2},{h:'Rolls',w:1,a:'r'}],
+      rows:L.map(o=>({cells:[o.quality,catName(o.cat),GRADES[o.grade],o.factory,pannaOf(o)||'-',tagTxt(okey(o)).replace('Owner: ',''),{t:fmt(o.rolls),b:1}]})),foot:['Total','','','','','',fmt(L.reduce((a,o)=>a+o.rolls,0))]},'Without design no')}
   if(ST.tab==='changes'){const C=changeSets();if(!C)return g.toast('No changes yet',true);
     const sec=(t,L)=>L.length?[{head:`${t} · ${L.length}`},...L.map(r=>({no:r.no,cells:[{t:r.no,b:1},catName(r.cat),fmt(r.a),{t:fmt(r.b),b:1},{t:(r.b>r.a?'+':'')+fmt(r.b-r.a),c:r.b>r.a?[30,132,73]:[192,57,43]}]}))]:[];
     return await run({title:'Stock changes',sub:C.pairs.map(x=>`${x.f}: ${g.fd(x.a.report_date)} to ${g.fd(x.b.report_date)}`).join('  ·  '),photo:true,
@@ -788,7 +795,7 @@ document.addEventListener('change',async e=>{
     if(t.id==='fsown'){ST.own=t.value;return rerender()}
     if(t.dataset&&t.dataset.fstag){const no=t.dataset.no;await setTag(no,{[t.dataset.fstag]:t.value||null});
       t.className='fs-tag '+(t.dataset.fstag==='movement'?(t.value||'unset'):(t.value?'set':'unset'));
-      g.toast(`${no}: ${t.value?(MOVES[t.value]||t.value):'cleared'}`);relist();return}
+      g.toast(`${t.dataset.lbl||no}: ${t.value?(MOVES[t.value]||t.value):'cleared'}`);relist();return}
     if(t.dataset&&t.dataset.fsphoto){const f=t.files[0];if(!f)return;const no=t.dataset.fsphoto;await setPhoto(no,f);g.closeModal();rerender();return openDesign(no)}
     if(t.id==='fs-dcat'){const no=t.dataset.no;if(t.value)await db.upsert(TB.dc,{design_no:no,category_id:t.value},'design_no');else await db.del(TB.dc,'design_no',no);
       await reload();rerender();g.toast('Category saved')}
