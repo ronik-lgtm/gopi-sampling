@@ -60,6 +60,9 @@ function widthsOf(d,grade,fac){
   const out=[];d.w.forEach((v,w)=>{const n=fac?sumG(v.f[fac],grade):sumG(v.g,grade);if(Math.abs(n)>1e-9)out.push({w,n,facs:FACS.filter(f=>sumG(v.f[f],grade))})});
   return out.sort((a,b)=>(!a.w)-(!b.w)||parseFloat(b.w)-parseFloat(a.w));
 }
+// chadti exactly as written in the stock PDF ("?" stays "?", blank stays blank); several values joined with " / "
+const chadtiOfLines=(L,fac)=>[...new Set(L.filter(l=>!fac||l.factory===fac).map(l=>String(l.chadti||'').trim()).filter(Boolean))].join(' / ');
+const chadtiTxt=(d,fac)=>{const c=chadtiOfLines(d.lines,fac);return c?'Chadti '+c:''};
 const multiW=W=>W.filter(x=>x.w).length>1;
 function widthLabel(d,grade,fac){ // "Width 94\"" or "2 widths: 105\" (71) · 94\" (59)"
   const W=widthsOf(d,grade,fac);if(!W.length)return '';
@@ -396,14 +399,14 @@ function rowHTML(d){
     [f.fresh&&(f.gr||f.second)?`Fresh ${fmt(f.fresh)}`:'',f.gr?`GR ${fmt(f.gr)}`:'',f.second?`2nd ${fmt(f.second)}`:''].filter(Boolean).join(' · ');
   return `<div class="fs-row" data-fs="open:${esc(d.no)}"><input type="checkbox" data-fsel="${esc(d.no)}" ${sel?'checked':''} aria-label="Select ${esc(d.no)}">
    <div class="fs-th">${ph?`<img src="${esc(ph)}" alt="" loading="lazy">`:'no<br>photo'}</div>
-   <div style="min-width:0"><span class="dno">${esc(d.no)}</span> <span class="sm mut">${esc(catName(d.cat))}${tierOf(d)?` <span class="fs-tier t${tierOf(d)}">${tierOf(d)}</span>`:''}${!multiW(W)&&W[0]&&W[0].w?' · '+esc(W[0].w):''}</span>
+   <div style="min-width:0"><span class="dno">${esc(d.no)}</span> <span class="sm mut">${esc(catName(d.cat))}${tierOf(d)?` <span class="fs-tier t${tierOf(d)}">${tierOf(d)}</span>`:''}${!multiW(W)&&W[0]&&W[0].w?' · '+esc(W[0].w):''}${chadtiTxt(d,ST.fac)?' · '+esc(chadtiTxt(d,ST.fac)):''}</span>
     ${multiW(W)?`<div class="fs-sub"><span class="pill" style="--c:#2D6A9F">${W.filter(x=>x.w).length} widths</span>${W.map(x=>`<span class="fs-w"><b>${esc(x.w||'n/a')}</b> ${fmt(x.n)}${ST.fac?'':`<i>${x.facs.join('+')}</i>`}</span>`).join('')}</div>`:''}
     ${extra?`<div class="fs-sub">${extra}</div>`:''}${ST.noTags?'':`<div class="fs-tags">${tagCtl(d.no)}</div>`}</div>
    <div class="fs-n"><b>${fmt(tot(d))}</b><div class="sm mut">${split||'&nbsp;'}</div></div></div>`;
 }
 function othersTable(L){
-  return `<div class="scroll" style="margin-top:8px;background:#fff"><table class="t"><tr><th>Quality (as in PDF)</th><th>Category</th><th>Factory</th><th>Panna</th><th class="n">Rolls</th>${ST.noTags?'':'<th>Running / dead · owner</th>'}${isAdmin()?'<th></th>':''}</tr>
-  ${L.map(o=>`<tr><td>${esc(o.quality)}${o.grade!=='fresh'?` <span class="pill" style="--c:#B26A00">${GRADES[o.grade]}</span>`:''}</td><td class="sm">${esc(catName(o.cat))}</td><td class="sm">${o.factory}</td><td class="sm">${esc(pannaOf(o)||'—')}</td><td class="n"><b>${fmt(o.rolls)}</b></td>${ST.noTags?'':`<td><div class="fs-tags" style="margin:0;flex-wrap:nowrap">${tagCtl(okey(o),o.quality)}</div></td>`}
+  return `<div class="scroll" style="margin-top:8px;background:#fff"><table class="t"><tr><th>Quality (as in PDF)</th><th>Category</th><th>Factory</th><th>Panna</th><th>Chadti</th><th class="n">Rolls</th>${ST.noTags?'':'<th>Running / dead · owner</th>'}${isAdmin()?'<th></th>':''}</tr>
+  ${L.map(o=>`<tr><td>${esc(o.quality)}${o.grade!=='fresh'?` <span class="pill" style="--c:#B26A00">${GRADES[o.grade]}</span>`:''}</td><td class="sm">${esc(catName(o.cat))}</td><td class="sm">${o.factory}</td><td class="sm">${esc(pannaOf(o)||'—')}</td><td class="sm">${esc(o.chadti||'')}</td><td class="n"><b>${fmt(o.rolls)}</b></td>${ST.noTags?'':`<td><div class="fs-tags" style="margin:0;flex-wrap:nowrap">${tagCtl(okey(o),o.quality)}</div></td>`}
    ${isAdmin()?`<td><button class="btn" data-fs="alias:${esc(QK(o.quality))}">Link to design</button></td>`:''}</tr>`).join('')}</table></div>`;
 }
 function tagFilters(){return `<select id="fsmv" aria-label="Running or dead" style="width:auto"><option value="">Running + dead</option>${Object.entries(MOVES).map(([k,v])=>`<option value="${k}" ${ST.mv===k?'selected':''}>${v}</option>`).join('')}<option value="none" ${ST.mv==='none'?'selected':''}>Not marked</option></select>
@@ -481,8 +484,8 @@ function openDesign(no){
     ${W.map(x=>{const v=d.w.get(x.w);return `<div><b>${esc(x.w||'not given')}</b></div><div>${fmt(sumG(v.f.GK,'all'))}</div><div>${fmt(sumG(v.f.GKPL,'all'))}</div><div><b>${fmt(x.n)}</b></div>`}).join('')}</div></div>`:''})()}
    ${ST.noTags?'':`<div><label>Running / dead · owner (for clearance)</label><div class="fs-tags">${tagCtl(no)||'<span class="sm mut">Not marked</span>'}</div></div>`}
    <div><label for="fs-dcat">Category</label>${adm?`<select id="fs-dcat" data-no="${esc(no)}"><option value="">Automatic (from the PDF) — ${esc(catName(own?null:d.cat))}</option>${sortCats().map(c=>`<option value="${c.id}" ${own&&own.id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`:`<div>${esc(catName(d.cat))}</div>`}</div>
-   <div><label>Rows in the PDFs</label><div class="scroll" style="background:#fff"><table class="t"><tr><th>Factory</th><th>PDF category</th><th>Quality</th><th>Panna</th><th class="n">Rolls</th>${adm?'<th></th>':''}</tr>
-    ${d.lines.map(l=>`<tr><td class="sm">${l.factory}</td><td class="sm">${esc(l.category)}</td><td class="sm">${esc(l.quality)}${l.grade!=='fresh'?` <span class="pill" style="--c:#B26A00">${GRADES[l.grade]}</span>`:''}${l.machine?`<div class="mut">M/c ${esc(l.machine)}${l.status?' · '+esc(l.status):''}</div>`:''}</td><td class="sm">${esc(pannaOf(l)||'—')}</td><td class="n">${fmt(l.rolls)}</td>
+   <div><label>Rows in the PDFs</label><div class="scroll" style="background:#fff"><table class="t"><tr><th>Factory</th><th>PDF category</th><th>Quality</th><th>Panna</th><th>Chadti</th><th class="n">Rolls</th>${adm?'<th></th>':''}</tr>
+    ${d.lines.map(l=>`<tr><td class="sm">${l.factory}</td><td class="sm">${esc(l.category)}</td><td class="sm">${esc(l.quality)}${l.grade!=='fresh'?` <span class="pill" style="--c:#B26A00">${GRADES[l.grade]}</span>`:''}${l.machine?`<div class="mut">M/c ${esc(l.machine)}${l.status?' · '+esc(l.status):''}</div>`:''}</td><td class="sm">${esc(pannaOf(l)||'—')}</td><td class="sm">${esc(l.chadti||'')}</td><td class="n">${fmt(l.rolls)}</td>
      ${adm?`<td><button type="button" class="btn ghost" data-fs="alias:${esc(QK(l.quality))}">Change</button></td>`:''}</tr>`).join('')}</table></div></div>`,{});
 }
 
@@ -617,7 +620,7 @@ async function buildPdf(items,o){
   const main=d=>sumG(gg(d),o.grd);
   const gradeTxt=d=>o.grd==='all'?[['Fresh',gg(d).fresh],['GR',gg(d).gr],['Second',gg(d).second]].filter(x=>x[1]).map(x=>`${x[0]} ${fmt(x[1])}`).join('  ·  '):'';
   const splitTxt=d=>o.split?FACS.map(f=>{const v=sumG(d.f[f],o.grd);return v?`${f} ${fmt(v)}`:''}).filter(Boolean).join('  ·  '):'';
-  const widthTxt=d=>widthLabel(d,o.grd,o.fac);
+  const widthTxt=d=>[widthLabel(d,o.grd,o.fac),chadtiTxt(d,o.fac)].filter(Boolean).join('  ·  ');
   const tagT=d=>o.tags?tagTxt(d.no):'';
   const header=()=>{doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(...BR);doc.text(company,M,12);
     doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...GREY);doc.text(`${o.title}  ·  Stock as on ${dateTxt}`,W-M,12,{align:'right'});
@@ -662,8 +665,7 @@ async function buildPdf(items,o){
       doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(...INK);doc.text(String(d.no),x,y+ih+8);
       doc.setFontSize(14);doc.setTextColor(...BR);doc.text(`${fmt(main(d))} rolls`,x+cw,y+ih+8,{align:'right'});
       doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(...GREY);
-      doc.text(doc.splitTextToSize([catLbl(d),widthTxt(d)].filter(Boolean).join('  ·  '),cw)[0],x,y+ih+13.5);
-      const sub=[gradeTxt(d),splitTxt(d),tagT(d)].filter(Boolean).join('   |   ');if(sub)doc.text(doc.splitTextToSize(sub,cw)[0],x,y+ih+18.5)});
+      doc.splitTextToSize([catLbl(d),widthTxt(d),gradeTxt(d),splitTxt(d),tagT(d)].filter(Boolean).join('  ·  '),cw).slice(0,2).forEach((t,j)=>doc.text(t,x,y+ih+13.5+j*5))});
   }
   const pages=doc.getNumberOfPages();
   for(let p=1;p<=pages;p++){doc.setPage(p);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...GREY);
@@ -686,8 +688,8 @@ async function pagePdf(){
       rows:rows.map(r=>({cells:[r.c?r.c.name:'No category',r.d||'-',fmt(r.GK),fmt(r.GKPL),{t:fmt(r.GK+r.GKPL),b:1},fmt(r.fresh)]})),
       foot:['Total',rows.reduce((a,r)=>a+r.d,0),fmt(rows.reduce((a,r)=>a+r.GK,0)),fmt(rows.reduce((a,r)=>a+r.GKPL,0)),fmt(rows.reduce((a,r)=>a+r.GK+r.GKPL,0)),fmt(rows.reduce((a,r)=>a+r.fresh,0))]},'Stock by category')}
   if(ST.tab==='others'){const L=snap().others.filter(o=>tagPass(okey(o))).sort((a,b)=>catName(a.cat).localeCompare(catName(b.cat))||b.rolls-a.rolls);
-    return await run({title:'Stock without design no.',cols:[{h:'Quality (as in PDF)',w:4},{h:'Category',w:2},{h:'Grade',w:1},{h:'Factory',w:1},{h:'Panna',w:1},{h:'Status / owner',w:2},{h:'Rolls',w:1,a:'r'}],
-      rows:L.map(o=>({cells:[o.quality,catName(o.cat),GRADES[o.grade],o.factory,pannaOf(o)||'-',tagTxt(okey(o)).replace('Owner: ',''),{t:fmt(o.rolls),b:1}]})),foot:['Total','','','','','',fmt(L.reduce((a,o)=>a+o.rolls,0))]},'Without design no')}
+    return await run({title:'Stock without design no.',cols:[{h:'Quality (as in PDF)',w:4},{h:'Category',w:2},{h:'Grade',w:1},{h:'Factory',w:1},{h:'Panna',w:1},{h:'Chadti',w:1},{h:'Status / owner',w:2},{h:'Rolls',w:1,a:'r'}],
+      rows:L.map(o=>({cells:[o.quality,catName(o.cat),GRADES[o.grade],o.factory,pannaOf(o)||'-',o.chadti||'',tagTxt(okey(o)).replace('Owner: ',''),{t:fmt(o.rolls),b:1}]})),foot:['Total','','','','','','',fmt(L.reduce((a,o)=>a+o.rolls,0))]},'Without design no')}
   if(ST.tab==='changes'){const C=changeSets();if(!C)return g.toast('No changes yet',true);
     const sec=(t,L)=>L.length?[{head:`${t} · ${L.length}`},...L.map(r=>({no:r.no,cells:[{t:r.no,b:1},catName(r.cat),fmt(r.a),{t:fmt(r.b),b:1},{t:(r.b>r.a?'+':'')+fmt(r.b-r.a),c:r.b>r.a?[30,132,73]:[192,57,43]}]}))]:[];
     return await run({title:'Stock changes',sub:C.pairs.map(x=>`${x.f}: ${g.fd(x.a.report_date)} to ${g.fd(x.b.report_date)}`).join('  ·  '),photo:true,
