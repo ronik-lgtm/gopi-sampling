@@ -777,7 +777,7 @@ function vDetail(id){
   if(st==='dropped')acts.push('<button class="btn" data-a="restore">Restore to draft</button>');
  }
  acts.push('<button class="btn" data-a="share">Share card</button>','<button class="btn" data-a="text">Copy as text</button>');
- if(E){acts.push(`<a class="btn" href="#edit-${p.id}">Edit</a>`,'<button class="btn" data-a="dup">Duplicate</button>');
+ if(E){acts.push(`<a class="btn" href="#edit-${p.id}">Edit</a>`,'<button class="btn" data-a="dup">Duplicate</button>',`<a class="btn" href="#new-from-${p.id}" title="New program with these yarns, taar, beams and notation">New program from this</a>`);
   if(['developed','at_mill','received'].includes(st))acts.push('<button class="btn" data-a="alloc">Edit recipe</button>');
   if(st==='draft'||st==='in_dev')acts.push('<button class="btn danger" data-a="drop">Drop</button>');}
  const tl=[{c:STAGES.draft.c,t:'Program created',d:p.created_at}];
@@ -852,7 +852,18 @@ function barsHTML(){
 }
 function harvest(f){FB=FB.map((b,i)=>({bar:b.bar,yarn:f[`yarn_${i}`]?.value.trim()||'',taar:num(f[`taar_${i}`]?.value),beams:num(f[`beams_${i}`]?.value),disc:f[`disc_${i}`]?.value.trim()||'',threading:f[`threading_${i}`]?.value.trim()||''}))}
 let FIMG=[];
-function vForm(id){
+// copy only the bar set-up (yarn, taar, beams, notation) from an earlier program
+const copyBars=s=>(s.bars||[]).map(b=>({bar:b.bar,yarn:b.yarn||'',taar:b.taar??null,beams:b.beams??null,disc:b.disc||'',threading:''}));
+function copyPanel(prev,from){
+ const rec=prev.slice(0,6),grp=['in_dev','developed','at_mill','received','draft','dropped'].map(k=>[k,prev.filter(x=>stageOf(x)===k)]).filter(x=>x[1].length);
+ const lbl=x=>`#${esc(x.program_no)} ${esc(x.name)}${x.design_no?' · D.No '+esc(x.design_no):''}`;
+ return `<div class="panel"><label for="copyfrom">Start from an earlier program</label>
+  <p class="sm mut" style="margin:0 0 8px">Fills only yarn, taar, beams and notation for each bar. Everything else stays blank.</p>
+  <div class="chips" style="margin-bottom:8px">${rec.map(x=>`<button type="button" class="chip" data-cf="${x.id}">#${esc(x.program_no)} ${esc(x.name).slice(0,22)}</button>`).join('')}</div>
+  <select id="copyfrom"><option value="">— Pick any program —</option>${grp.map(([k,L])=>`<optgroup label="${STAGES[k].label}">${L.map(x=>`<option value="${x.id}" ${from===x.id?'selected':''}>${lbl(x)}</option>`).join('')}</optgroup>`).join('')}</select>
+  <div id="cfnote" class="sm" style="margin-top:8px"></div></div>`;
+}
+function vForm(id,from){
  if(!canEdit())return '<p>You have view-only access.</p>';
  const p=id?prog(id):null;if(id&&!p)return '<p>Program not found.</p>';
  const v=p||{program_no:nextNo(),name:'',machine:'',on_mach:'',gsm:'',cpc:'',fabric_mtrs:'',purpose:'',notes:''};
@@ -862,7 +873,7 @@ function vForm(id){
  return `<a href="${p?'#p-'+p.id:'#programs'}" class="sm mut">‹ ${p?'Back to program':'Programs'}</a>
  <h1 style="margin-top:6px">${p?'Edit program #'+esc(p.program_no):'New sampling program'}</h1>
  <form id="pform" novalidate>
- ${!p&&prev.length?`<div class="panel"><label for="copyfrom">Start from an earlier program (copies machine, yarns, threading)</label><select id="copyfrom"><option value="">— Blank card —</option>${prev.map(x=>`<option value="${x.id}">#${esc(x.program_no)} ${esc(x.name)}${x.design_no?' · '+esc(x.design_no):''}</option>`).join('')}</select></div>`:''}
+ ${!p&&prev.length?copyPanel(prev,from):''}
  <div class="panel"><div class="grid">
   ${fld('program_no','Program no.',v.program_no,'number','required inputmode="numeric"')}
   <div style="grid-column:span 2">${fld('pname','Name',v.name,'text','required placeholder="e.g. New Design (MD) - Pink2"')}</div>
@@ -893,9 +904,14 @@ function bindForm(id){
  $('#pimgs').onclick=e=>{const i=e.target.dataset.rmimg;if(i==null)return;FIMG.splice(+i,1);drawImgs()};
  $('#pfile').onchange=async e=>{for(const file of e.target.files){try{toast('Uploading photo…');FIMG.push(await api.upload(file));drawImgs()}catch(err){toast(err.message,true)}}e.target.value=''};
  const cf=$('#copyfrom');
- if(cf)cf.onchange=()=>{const s=prog(cf.value);if(!s)return;
-  ['machine','on_mach','cpc','gsm','fabric_mtrs','purpose'].forEach(k=>{f[k].value=s[k]??''});
-  FB=JSON.parse(JSON.stringify(s.bars||[]));$('#bars').innerHTML=barsHTML();f.pname.value=s.name+' (new)';f.pname.focus();f.pname.select()};
+ const BLANK=JSON.parse(JSON.stringify(FB));
+ const applyCopy=pid=>{const s=prog(pid),note=$('#cfnote');
+  if(!s){FB=JSON.parse(JSON.stringify(BLANK));$('#bars').innerHTML=barsHTML();if(note)note.innerHTML='';return}
+  if(!(s.bars||[]).length){note.innerHTML=`<span style="color:var(--bad,#C0392B)">#${esc(s.program_no)} has no bars filled in.</span>`;return}
+  FB=copyBars(s);$('#bars').innerHTML=barsHTML();if(cf)cf.value=s.id;
+  note.innerHTML=`✓ Bars copied from <b>#${esc(s.program_no)} ${esc(s.name)}</b> (${FB.length} bar${FB.length>1?'s':''}). Change what's different. <button type="button" class="btn ghost" id="cfundo">Clear</button>`;
+  $('#cfundo').onclick=()=>{if(cf)cf.value='';applyCopy(null)}};
+ if(cf){cf.onchange=()=>applyCopy(cf.value);f.querySelectorAll('[data-cf]').forEach(b=>b.onclick=()=>applyCopy(b.dataset.cf));if(cf.value)applyCopy(cf.value)}
  let mode='save';
  f.querySelectorAll('[type=submit]').forEach(b=>b.onclick=()=>mode=b.dataset.mode);
  f.onsubmit=async e=>{e.preventDefault();harvest(f);
@@ -1702,6 +1718,7 @@ function route(){
  else if(h.startsWith('p-')){key='programs';app.innerHTML=vDetail(h.slice(2))}
  else if(h.startsWith('edit-')){key='programs';app.innerHTML=vForm(h.slice(5));bindForm(h.slice(5))}
  else if(h==='new'){app.innerHTML=vForm(null);bindForm(null)}
+ else if(h.startsWith('new-from-')){key='new';app.innerHTML=vForm(null,h.slice(9));bindForm(null)}
  else if(h==='programs')app.innerHTML=vList();
  else if(h==='stock'||h==='mill'||h==='office'){if(window.Stock)Stock.route(h,app);else app.innerHTML='<div class="panel">stock.js is missing. Upload it to GitHub next to index.html.</div>'}
  else if(h==='fabric'){if(window.Fabric)Fabric.route(h,app);else app.innerHTML='<div class="panel">fabric.js is missing. Upload it to GitHub next to index.html.</div>'}
