@@ -191,9 +191,11 @@ const sortCats=()=>ST.cats.slice().sort((a,b)=>(a.sort??999)-(b.sort??999)||a.na
 const tagOf=no=>ST.tags.find(t=>t.design_no===no)||{};
 async function setTag(no,patch){
   const cur=tagOf(no),row={design_no:no,movement:cur.movement||null,owner:cur.owner||null,...patch};
-  if(!row.movement&&!row.owner){await db.del(TB.t,'design_no',no);return}
+  if(cur.remarks!=null||'remarks' in patch)row.remarks=('remarks' in patch?patch.remarks:cur.remarks)||null;
+  if(!row.movement&&!row.owner&&!row.remarks){await db.del(TB.t,'design_no',no);return}
   row.updated_at=new Date().toISOString();row.updated_by=(G().S.user&&G().S.user.email)||null;
-  await db.upsert(TB.t,row,'design_no');
+  try{await db.upsert(TB.t,row,'design_no')}
+  catch(e){if(/remarks/i.test(e.message||''))throw new Error('Remarks need a one-time database update: run fabric_tags_remarks.sql in Supabase.');throw e}
   if(!G().DEMO){const i=ST.tags.findIndex(t=>t.design_no===no);if(i>=0)ST.tags[i]={...ST.tags[i],...row};else ST.tags.push(row)}
 }
 // rows without a design no. are tagged by factory + PDF quality text + panna (stays the same across uploads)
@@ -202,11 +204,12 @@ function tagPass(key){const t=tagOf(key),m=t.movement||'',o=t.owner||'';
   if(ST.mv&&(ST.mv==='none'?m:m!==ST.mv))return false;if(ST.own&&(ST.own==='__none'?o:o!==ST.own))return false;return true}
 function tagCtl(no,lbl){
   if(ST.noTags)return '';const t=tagOf(no);
-  if(!isAdmin())return (t.movement?`<span class="pill" style="--c:${t.movement==='dead'?'#C0392B':'#1E8449'}">${MOVES[t.movement]}</span> `:'')+(t.owner?`<span class="pill" style="--c:#5B4B8A">${esc(t.owner)}</span>`:'');
+  if(!isAdmin())return (t.movement?`<span class="pill" style="--c:${t.movement==='dead'?'#C0392B':'#1E8449'}">${MOVES[t.movement]}</span> `:'')+(t.owner?`<span class="pill" style="--c:#5B4B8A">${esc(t.owner)}</span>`:'')+(t.movement==='dead'&&t.remarks?` <span class="sm" style="color:#991B1B">Remark: ${esc(t.remarks)}</span>`:'');
   return `<select data-fstag="movement" data-no="${esc(no)}" data-lbl="${esc(lbl||no)}" class="fs-tag ${t.movement||'unset'}" aria-label="Running or dead stock"><option value="">Running / Dead?</option>${Object.entries(MOVES).map(([k,v])=>`<option value="${k}" ${t.movement===k?'selected':''}>${v}</option>`).join('')}</select>
-   <select data-fstag="owner" data-no="${esc(no)}" data-lbl="${esc(lbl||no)}" class="fs-tag ${t.owner?'set':'unset'}" aria-label="Owner"><option value="">Owner?</option>${OWNERS.map(o=>`<option ${t.owner===o?'selected':''}>${esc(o)}</option>`).join('')}${t.owner&&!OWNERS.includes(t.owner)?`<option selected>${esc(t.owner)}</option>`:''}</select>`;
+   <select data-fstag="owner" data-no="${esc(no)}" data-lbl="${esc(lbl||no)}" class="fs-tag ${t.owner?'set':'unset'}" aria-label="Owner"><option value="">Owner?</option>${OWNERS.map(o=>`<option ${t.owner===o?'selected':''}>${esc(o)}</option>`).join('')}${t.owner&&!OWNERS.includes(t.owner)?`<option selected>${esc(t.owner)}</option>`:''}</select>
+   ${t.movement==='dead'?`<input data-fstag="remarks" data-no="${esc(no)}" data-lbl="${esc(lbl||no)}" class="fs-rem" value="${esc(t.remarks||'')}" placeholder="Remark: how to clear this stock…" aria-label="Remark for clearing">`:''}`;
 }
-const tagTxt=no=>{const t=tagOf(no);return [t.movement?MOVES[t.movement]:'',t.owner?'Owner: '+t.owner:''].filter(Boolean).join('  ·  ')};
+const tagTxt=no=>{const t=tagOf(no);return [t.movement?MOVES[t.movement]:'',t.owner?'Owner: '+t.owner:'',t.movement==='dead'&&t.remarks?'Remark: '+t.remarks:''].filter(Boolean).join('  ·  ')};
 
 /* ---------------- stock ---------------- */
 const zero=()=>({fresh:0,gr:0,second:0});
@@ -314,6 +317,7 @@ function injectCss(){
 .fs-grid .h{background:#FAFAFA;font-size:11px;color:var(--mut)}
 .fs-tbl{border-collapse:collapse;font-size:13px}.fs-tbl th{text-align:left;font-weight:600;color:var(--mut,#64748b);padding:6px 8px;border-bottom:1px solid var(--line,#e5e7eb)}.fs-tbl td{padding:6px 8px;border-bottom:1px solid var(--line,#e5e7eb);word-break:break-all}
 .fs-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;background:var(--surface-2,#f1f5f9);white-space:nowrap}.fs-pill.ok{background:#DCFCE7;color:#166534}.fs-pill.bad{background:#FEE2E2;color:#991B1B}
+.fs-rem{flex:1 1 240px;min-width:200px;height:28px!important;min-height:0!important;padding:2px 8px!important;font-size:12px!important;border-radius:8px!important;border-color:#FCA5A5!important}
 .fs-tier{display:inline-block;min-width:18px;text-align:center;font-weight:700;font-size:11px;border-radius:5px;padding:0 4px;color:#fff;background:#64748b}.fs-tier.tA{background:#1E8449}.fs-tier.tB{background:#B26A00}.fs-tier.tC{background:#C0392B}
 .fs-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px}
 .fs-tag{width:auto!important;min-height:0!important;height:28px;padding:2px 24px 2px 8px!important;font-size:12px!important;border-radius:8px!important}
@@ -354,7 +358,7 @@ function filtered(){
     if(ST.tier&&tierOf(d)!==ST.tier)return false;
     if(ST.mv){const m=tagOf(d.no).movement||'';if(ST.mv==='none'?m:m!==ST.mv)return false}
     if(ST.own){const o=tagOf(d.no).owner||'';if(ST.own==='__none'?o:o!==ST.own)return false}
-    if(q&&!(QK(d.no).includes(q)||QK(catName(d.cat)).includes(q)||d.lines.some(l=>QK(l.quality).includes(q))))return false;
+    if(q&&!(QK(tagOf(d.no).remarks||'').includes(q)||QK(d.no).includes(q)||QK(catName(d.cat)).includes(q)||d.lines.some(l=>QK(l.quality).includes(q))))return false;
     return true}).sort(ST.sort==='no'?(a,b)=>a.no.localeCompare(b.no,undefined,{numeric:true}):(a,b)=>tot(b)-tot(a)||a.no.localeCompare(b.no,undefined,{numeric:true}));
 }
 const tot=d=>ST.fac?sumG(d.f[ST.fac],ST.grade):sumG(d.g,ST.grade);
@@ -406,7 +410,7 @@ function rowHTML(d){
 }
 function othersTable(L){
   return `<div class="scroll" style="margin-top:8px;background:#fff"><table class="t"><tr><th>Quality (as in PDF)</th><th>Category</th><th>Factory</th><th>Panna</th><th>Chadti</th><th class="n">Rolls</th>${ST.noTags?'':'<th>Running / dead · owner</th>'}${isAdmin()?'<th></th>':''}</tr>
-  ${L.map(o=>`<tr><td>${esc(o.quality)}${o.grade!=='fresh'?` <span class="pill" style="--c:#B26A00">${GRADES[o.grade]}</span>`:''}</td><td class="sm">${esc(catName(o.cat))}</td><td class="sm">${o.factory}</td><td class="sm">${esc(pannaOf(o)||'—')}</td><td class="sm">${esc(o.chadti||'')}</td><td class="n"><b>${fmt(o.rolls)}</b></td>${ST.noTags?'':`<td><div class="fs-tags" style="margin:0;flex-wrap:nowrap">${tagCtl(okey(o),o.quality)}</div></td>`}
+  ${L.map(o=>`<tr><td>${esc(o.quality)}${o.grade!=='fresh'?` <span class="pill" style="--c:#B26A00">${GRADES[o.grade]}</span>`:''}</td><td class="sm">${esc(catName(o.cat))}</td><td class="sm">${o.factory}</td><td class="sm">${esc(pannaOf(o)||'—')}</td><td class="sm">${esc(o.chadti||'')}</td><td class="n"><b>${fmt(o.rolls)}</b></td>${ST.noTags?'':`<td><div class="fs-tags" style="margin:0;min-width:300px">${tagCtl(okey(o),o.quality)}</div></td>`}
    ${isAdmin()?`<td><button class="btn" data-fs="alias:${esc(QK(o.quality))}">Link to design</button></td>`:''}</tr>`).join('')}</table></div>`;
 }
 function tagFilters(){return `<select id="fsmv" aria-label="Running or dead" style="width:auto"><option value="">Running + dead</option>${Object.entries(MOVES).map(([k,v])=>`<option value="${k}" ${ST.mv===k?'selected':''}>${v}</option>`).join('')}<option value="none" ${ST.mv==='none'?'selected':''}>Not marked</option></select>
@@ -800,9 +804,10 @@ document.addEventListener('change',async e=>{
     if(t.id==='fssort'){ST.sort=t.value;return rerender()}
     if(t.id==='fsmv'){ST.mv=t.value;return rerender()}
     if(t.id==='fsown'){ST.own=t.value;return rerender()}
-    if(t.dataset&&t.dataset.fstag){const no=t.dataset.no;await setTag(no,{[t.dataset.fstag]:t.value||null});
-      t.className='fs-tag '+(t.dataset.fstag==='movement'?(t.value||'unset'):(t.value?'set':'unset'));
-      g.toast(`${t.dataset.lbl||no}: ${t.value?(MOVES[t.value]||t.value):'cleared'}`);relist();return}
+    if(t.dataset&&t.dataset.fstag){const no=t.dataset.no,k=t.dataset.fstag,val=(t.value||'').trim()||null;await setTag(no,{[k]:val});
+      if(k==='remarks'){g.toast(`${t.dataset.lbl||no}: remark ${val?'saved':'cleared'}`);return}
+      const box=t.closest('.fs-tags');if(box)box.innerHTML=tagCtl(no,t.dataset.lbl);
+      g.toast(`${t.dataset.lbl||no}: ${val?(MOVES[val]||val):'cleared'}`);if(!t.closest('#modal'))relist();return}
     if(t.dataset&&t.dataset.fsphoto){const f=t.files[0];if(!f)return;const no=t.dataset.fsphoto;await setPhoto(no,f);g.closeModal();rerender();return openDesign(no)}
     if(t.id==='fs-dcat'&&t.value==='__new'){const b=document.getElementById('fs-dnew');b.hidden=false;b.style.display='flex';document.getElementById('fs-dnewn').focus();return}
     if(t.id==='fs-dcat'){const b=document.getElementById('fs-dnew');if(b){b.hidden=true;b.style.display='none'}const no=t.dataset.no;if(t.value)await db.upsert(TB.dc,{design_no:no,category_id:t.value},'design_no');else await db.del(TB.dc,'design_no',no);
