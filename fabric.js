@@ -483,7 +483,8 @@ function openDesign(no){
    ${(()=>{const W=widthsOf(d,'all');return multiW(W)?`<div><label>By width (all grades)</label><div class="fs-grid"><div class="h">Width</div><div class="h">GK</div><div class="h">GKPL</div><div class="h">Total</div>
     ${W.map(x=>{const v=d.w.get(x.w);return `<div><b>${esc(x.w||'not given')}</b></div><div>${fmt(sumG(v.f.GK,'all'))}</div><div>${fmt(sumG(v.f.GKPL,'all'))}</div><div><b>${fmt(x.n)}</b></div>`}).join('')}</div></div>`:''})()}
    ${ST.noTags?'':`<div><label>Running / dead · owner (for clearance)</label><div class="fs-tags">${tagCtl(no)||'<span class="sm mut">Not marked</span>'}</div></div>`}
-   <div><label for="fs-dcat">Category</label>${adm?`<select id="fs-dcat" data-no="${esc(no)}"><option value="">Automatic (from the PDF) — ${esc(catName(own?null:d.cat))}</option>${sortCats().map(c=>`<option value="${c.id}" ${own&&own.id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`:`<div>${esc(catName(d.cat))}</div>`}</div>
+   <div><label for="fs-dcat">Category</label>${adm?`<select id="fs-dcat" data-no="${esc(no)}"><option value="">Automatic (from the PDF) — ${esc(catName(own?null:d.cat))}</option>${sortCats().map(c=>`<option value="${c.id}" ${own&&own.id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}<option value="__new">+ New category…</option></select>
+    <div id="fs-dnew" hidden style="display:none;gap:8px;margin-top:8px"><input id="fs-dnewn" placeholder="New category name, e.g. BUBBLES PREMIUM" style="flex:1"><button type="button" class="btn pri" data-fs="dnewcat:${esc(no)}">Create &amp; set</button></div>`:`<div>${esc(catName(d.cat))}</div>`}</div>
    <div><label>Rows in the PDFs</label><div class="scroll" style="background:#fff"><table class="t"><tr><th>Factory</th><th>PDF category</th><th>Quality</th><th>Panna</th><th>Chadti</th><th class="n">Rolls</th>${adm?'<th></th>':''}</tr>
     ${d.lines.map(l=>`<tr><td class="sm">${l.factory}</td><td class="sm">${esc(l.category)}</td><td class="sm">${esc(l.quality)}${l.grade!=='fresh'?` <span class="pill" style="--c:#B26A00">${GRADES[l.grade]}</span>`:''}${l.machine?`<div class="mut">M/c ${esc(l.machine)}${l.status?' · '+esc(l.status):''}</div>`:''}</td><td class="sm">${esc(pannaOf(l)||'—')}</td><td class="sm">${esc(l.chadti||'')}</td><td class="n">${fmt(l.rolls)}</td>
      ${adm?`<td><button type="button" class="btn ghost" data-fs="alias:${esc(QK(l.quality))}">Change</button></td>`:''}</tr>`).join('')}</table></div></div>`,{});
@@ -779,6 +780,10 @@ document.addEventListener('click',async e=>{
     if(a==='upload'){const inp=document.createElement('input');inp.type='file';inp.accept='application/pdf,.pdf';inp.multiple=true;inp.onchange=()=>{if(inp.files.length)readFiles([...inp.files])};inp.click();return}
     if(a==='rmpend'){PEND=PEND.filter(p=>p.id!==x);const el=document.querySelector(`[data-pid="${x}"]`);if(el)el.remove();if(!PEND.length)g.closeModal();return}
     if(a==='newcat')return newCatModal();
+    if(a==='dnewcat'){const n=(document.getElementById('fs-dnewn').value||'').trim();if(!n)return g.toast('Type a name for the category',true);
+      if(ST.cats.some(c=>QK(c.name)===QK(n)))return g.toast('That category already exists: pick it from the list',true);
+      const [c]=await db.insert(TB.c,[{name:n,pdf_names:[]}]);if(!G().DEMO)ST.cats.push(c);
+      await db.upsert(TB.dc,{design_no:x,category_id:c.id},'design_no');await reload();invalidate();g.closeModal();rerender();g.toast(`Category ${n} created and set for ${x}`);return openDesign(x)}
     if(a==='editcat')return editCatModal(x);
     if(a==='delcat'){await db.del(TB.c,'id',x);g.closeModal();await reload();g.toast('Category deleted');return rerender()}
     if(a==='alias'){g.closeModal();return aliasModal(x)}
@@ -799,7 +804,8 @@ document.addEventListener('change',async e=>{
       t.className='fs-tag '+(t.dataset.fstag==='movement'?(t.value||'unset'):(t.value?'set':'unset'));
       g.toast(`${t.dataset.lbl||no}: ${t.value?(MOVES[t.value]||t.value):'cleared'}`);relist();return}
     if(t.dataset&&t.dataset.fsphoto){const f=t.files[0];if(!f)return;const no=t.dataset.fsphoto;await setPhoto(no,f);g.closeModal();rerender();return openDesign(no)}
-    if(t.id==='fs-dcat'){const no=t.dataset.no;if(t.value)await db.upsert(TB.dc,{design_no:no,category_id:t.value},'design_no');else await db.del(TB.dc,'design_no',no);
+    if(t.id==='fs-dcat'&&t.value==='__new'){const b=document.getElementById('fs-dnew');b.hidden=false;b.style.display='flex';document.getElementById('fs-dnewn').focus();return}
+    if(t.id==='fs-dcat'){const b=document.getElementById('fs-dnew');if(b){b.hidden=true;b.style.display='none'}const no=t.dataset.no;if(t.value)await db.upsert(TB.dc,{design_no:no,category_id:t.value},'design_no');else await db.del(TB.dc,'design_no',no);
       await reload();rerender();g.toast('Category saved')}
   }catch(err){g.toast(err.message||String(err),true)}
 });
