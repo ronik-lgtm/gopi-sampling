@@ -581,17 +581,24 @@ function aliasModal(qk){
 }
 
 /* ---------------- stock PDF ---------------- */
+let PMV=null; // auto title per running/dead choice in the PDF box
+const mvOk=(no,mv)=>{if(!mv)return true;const m=tagOf(no).movement||'';return mv==='none'?!m:m===mv};
 function pdfModal(nos,defTitle,keepOrder){
   const g=G(),n=nos.length;if(!n)return g.toast('No designs to put in the PDF',true);
+  const cnt=mv=>nos.filter(no=>mvOk(no,mv)).length;
+  PMV={titles:{},last:defTitle||'Ready stock'};
+  if(keepOrder){const m0=ST.mv;['','running','dead','none'].forEach(m=>{ST.mv=m;PMV.titles[m]=viewTitle()});ST.mv=m0}
   g.modal('Make stock PDF',`<p class="sm mut" style="margin:0">${n} design${n>1?'s':''} · stock as on ${FACS.map(f=>latest(f)?`${f} ${g.fd(latest(f).report_date)}`:'').filter(Boolean).join(', ')}</p>
    ${g.fld('title','Title on the PDF',defTitle||'Ready stock','text','required')}
    <div><label for="f-lay">Layout</label><select id="f-lay" name="lay"><option value="grid">6 per page (photo cards)</option><option value="one">1 per page (big photo)</option><option value="list">List with small photos</option></select></div>
    <div><label for="f-grd">Stock to show</label><select id="f-grd" name="grd"><option value="fresh">Fresh only</option><option value="fg">Fresh + GR as one total (grades not mentioned)</option><option value="all" ${ST.grade==='all'?'selected':''}>Fresh + GR + Second (shown separately)</option><option value="allc">Fresh + GR + Second as one total (grades not mentioned)</option></select></div>
    ${ST.fac?`<p class="sm" style="margin:0">Only <b>${ST.fac}</b> stock (the factory filter is on).</p>`:`<label class="sm" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="split" style="width:auto"> Show GK / GKPL split</label>`}
+   ${ST.noTags?'':`<div><label for="f-pmv">Running / dead</label><select id="f-pmv" name="pmv">${[['','Running + dead (all)'],['running','Running only'],['dead','Dead stock only'],['none','Not marked only']].map(([k,l])=>`<option value="${k}" ${ST.mv===k?'selected':''} ${k&&!cnt(k)?'disabled':''}>${l} · ${cnt(k)} design${cnt(k)===1?'':'s'}</option>`).join('')}</select></div>`}
    ${ST.noTags?'':`<label class="sm" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="tags" style="width:auto" ${ST.mv||ST.own?'checked':''}> Show running / dead and owner (internal use)</label>`}
    <p class="sm mut" style="margin:0">Designs with no photo get a blank box. Add photos from the design or the design library.</p>`,
    {submit:'Create PDF',onSubmit:async v=>{
-     const s=snap(),items=nos.map(no=>s.designs.get(no)).filter(Boolean);if(!keepOrder)items.sort((a,b)=>a.no.localeCompare(b.no,undefined,{numeric:true}));
+     const s=snap(),items=nos.filter(no=>mvOk(no,v.pmv||'')).map(no=>s.designs.get(no)).filter(Boolean);
+     if(!items.length)throw new Error('No designs are marked that way');if(!keepOrder)items.sort((a,b)=>a.no.localeCompare(b.no,undefined,{numeric:true}));
      const keep=items.filter(d=>sumG(ST.fac?d.f[ST.fac]:d.g,v.grd)>0);if(keep.length)items.splice(0,items.length,...keep);
      if(!items.length)throw new Error('None of the selected designs has stock now');
      g.busy(true,'Preparing photos…');let doc;
@@ -803,6 +810,8 @@ document.addEventListener('change',async e=>{
     if(t.id==='fscat'){ST.cat=t.value;ST.tier='';return rerender()}
     if(t.id==='fssort'){ST.sort=t.value;return rerender()}
     if(t.id==='fsmv'){ST.mv=t.value;return rerender()}
+    if(t.id==='f-pmv'&&PMV){const ti=document.querySelector('#mform [name=title]');const nt=PMV.titles[t.value];
+      if(ti&&nt&&ti.value===PMV.last){ti.value=nt;PMV.last=nt}return}
     if(t.id==='fsown'){ST.own=t.value;return rerender()}
     if(t.dataset&&t.dataset.fstag){const no=t.dataset.no,k=t.dataset.fstag,val=(t.value||'').trim()||null;await setTag(no,{[k]:val});
       if(k==='remarks'){g.toast(`${t.dataset.lbl||no}: remark ${val?'saved':'cleared'}`);return}
