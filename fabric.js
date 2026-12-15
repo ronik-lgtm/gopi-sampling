@@ -12,7 +12,7 @@ const FC=Object.assign({SAME_DESIGNS:{'2307':'11581'},FACTORIES:{GK:'Gopi Knitts
 const FACS=['GK','GKPL'];
 const TB={u:'fabric_stock_uploads',l:'fabric_stock_lines',c:'fabric_stock_categories',dc:'fabric_stock_design_cats',a:'fabric_stock_aliases',t:'fabric_stock_design_tags'};
 const ST={uploads:[],lines:[],cats:[],dcats:[],aliases:[],loaded:false,missing:false,tab:'designs',q:'',cat:'',grade:'fresh',fac:'',sort:'rolls',sel:new Set(),tier:'',dOwn:'',noMark:false,tags:[],noTags:false,mv:'',own:''};
-const OWNERS=FC.OWNERS||['Ronik','Shyam','Mehulbhai','Tusharbhai','Sunilbhai','Gaurav','Bunty'];
+const OWNERS=FC.OWNERS||['Ronik','Shyam','Mehulbhai','Tusharbhai','Sunilbhai','Gaurav','Bunty','SALE'];
 const MOVES={running:'Running',dead:'Dead stock'};
 // automatic stock bands per category: [A from, B from] rolls; below B = C. Change here or in config.js FABRIC_STOCK.TIERS
 const TIERS=FC.TIERS||{BUBBLES:[40,24]};
@@ -772,26 +772,35 @@ function aliasModal(qk){
 let PMV=null; // auto title per running/dead choice in the PDF box
 const mvOk=(no,mv)=>{if(!mv)return true;const m=tagOf(no).movement||'';return mv==='none'?!m:m===mv};
 function pdfModal(nos,defTitle,keepOrder){
-  const g=G(),n=nos.length;if(!n)return g.toast('No designs to put in the PDF',true);
-  const cnt=mv=>nos.filter(no=>mvOk(no,mv)).length;
-  PMV={titles:{},last:defTitle||'Ready stock'};
-  if(keepOrder){const m0=ST.mv;['','running','dead','none'].forEach(m=>{ST.mv=m;PMV.titles[m]=viewTitle()});ST.mv=m0}
+  const g=G();
+  // Bubbles (categories with A/B/C bands) from the page: pick band + running/dead here
+  const bc=keepOrder&&ST.cat&&catById(ST.cat),band=!!(bc&&tierCut(bc))&&!ST.noTags;
+  if(band&&ST.tier){const t=ST.tier;ST.tier='';nos=filtered().map(d=>d.no);ST.tier=t}
+  const n=nos.length;if(!n)return g.toast('No designs to put in the PDF',true);
+  const tierNo=no=>{const d=snap().designs.get(no);return d?tierOf(d):null};
+  const cnt=(mv,b)=>nos.filter(no=>mvOk(no,mv)&&(!b||tierNo(no)===b)).length;
+  PMV={titles:{},last:defTitle||'Ready stock',band};
+  if(keepOrder){const m0=ST.mv,t0=ST.tier;(band?['','A','B','C']:['']).forEach(b=>['','running','dead','none'].forEach(m=>{ST.mv=m;ST.tier=b;PMV.titles[b+'|'+m]=viewTitle()}));ST.mv=m0;ST.tier=t0;
+    if(band)PMV.last=defTitle=PMV.titles[(ST.tier||'')+'|'+(ST.mv||'')]}
   g.modal('Make stock PDF',`<p class="sm mut" style="margin:0">${n} design${n>1?'s':''} · stock as on ${FACS.map(f=>latest(f)?`${f} ${g.fd(latest(f).report_date)}`:'').filter(Boolean).join(', ')}</p>
    ${g.fld('title','Title on the PDF',defTitle||'Ready stock','text','required')}
    <div><label for="f-lay">Layout</label><select id="f-lay" name="lay"><option value="grid">6 per page (photo cards)</option><option value="one">1 per page (big photo)</option><option value="list">List with small photos</option></select></div>
    <div><label for="f-grd">Stock to show</label><select id="f-grd" name="grd"><option value="fresh">Fresh only</option><option value="fg">Fresh + GR as one total (grades not mentioned)</option><option value="all" ${ST.grade==='all'?'selected':''}>Fresh + GR + Second (shown separately)</option><option value="allc">Fresh + GR + Second as one total (grades not mentioned)</option></select></div>
    ${ST.fac?`<p class="sm" style="margin:0">Only <b>${ST.fac}</b> stock (the factory filter is on).</p>`:`<label class="sm" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="split" style="width:auto"> Show GK / GKPL split</label>`}
-   ${ST.noTags?'':`<div><label for="f-pmv">Running / dead</label><select id="f-pmv" name="pmv">${[['','Running + dead (all)'],['running','Running only'],['dead','Dead stock only'],['none','Not marked only']].map(([k,l])=>`<option value="${k}" ${ST.mv===k?'selected':''} ${k&&!cnt(k)?'disabled':''}>${l} · ${cnt(k)} design${cnt(k)===1?'':'s'}</option>`).join('')}</select></div>`}
+   ${band?`<div class="row" style="gap:10px;align-items:flex-end"><div style="flex:1"><label for="f-pband">${esc(bc.name)} band</label><select id="f-pband" name="pband">${['','A','B','C'].map(b=>`<option value="${b}" ${ST.tier===b?'selected':''}>${b?esc(bc.name)+' '+b:'All bands'} · ${cnt('',b)}</option>`).join('')}</select></div>`:''}
+   ${ST.noTags?'':`<div ${band?'style="flex:1"':''}><label for="f-pmv">Running / dead</label><select id="f-pmv" name="pmv">${[['','Running + dead (all)'],['running','Running only'],['dead','Dead stock only'],['none','Not marked only']].map(([k,l])=>`<option value="${k}" ${ST.mv===k?'selected':''}>${l}${band?'':` · ${cnt(k)}`}</option>`).join('')}</select></div>`}${band?`</div><p class="sm mut" id="f-pcnt" style="margin:0"></p>`:''}
    ${ST.noTags?'':`<label class="sm" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="tags" style="width:auto" ${ST.mv||ST.own?'checked':''}> Show running / dead and owner (internal use)</label>`}
    <p class="sm mut" style="margin:0">Designs with no photo get a blank box. Add photos from the design or the design library.</p>`,
    {submit:'Create PDF',onSubmit:async v=>{
-     const s=snap(),items=nos.filter(no=>mvOk(no,v.pmv||'')).map(no=>s.designs.get(no)).filter(Boolean);
+     const s=snap(),items=nos.filter(no=>mvOk(no,v.pmv||'')&&(!v.pband||tierNo(no)===v.pband)).map(no=>s.designs.get(no)).filter(Boolean);
      if(!items.length)throw new Error('No designs are marked that way');if(!keepOrder)items.sort((a,b)=>a.no.localeCompare(b.no,undefined,{numeric:true}));
      const keep=items.filter(d=>sumG(ST.fac?d.f[ST.fac]:d.g,v.grd)>0);if(keep.length)items.splice(0,items.length,...keep);
      if(!items.length)throw new Error('None of the selected designs has stock now');
      g.busy(true,'Preparing photos…');let doc;
      try{doc=await buildPdf(items,{title:v.title.trim()||'Ready stock',lay:v.lay,grd:v.grd,split:!!v.split&&!ST.fac,fac:ST.fac,tags:!!v.tags})}finally{g.busy(false)}
      showPdf(doc,`${FC.STOCK_PDF_NAME||(g.CFG.COMPANY||'Stock')} - ${v.title.trim()||'Ready stock'} - ${g.today()}`);return false}});
+  if(band){PMV.cnt=()=>{const b=document.getElementById('f-pband').value,m=document.getElementById('f-pmv').value,k=cnt(m,b),el=document.getElementById('f-pcnt');
+    if(el)el.innerHTML=k?`<b>${k}</b> design${k===1?'':'s'} in this PDF`:'<span style="color:#B3261E">No designs match: pick another band or running / dead</span>'};PMV.cnt()}
 }
 async function loadImg(url){
   const res=await fetch(url);if(!res.ok)throw new Error('photo');const blob=await res.blob();
@@ -1003,8 +1012,8 @@ document.addEventListener('change',async e=>{
     if(t.id==='fscat'){ST.cat=t.value;ST.tier='';return rerender()}
     if(t.id==='fssort'){ST.sort=t.value;return rerender()}
     if(t.id==='fsmv'){ST.mv=t.value;return rerender()}
-    if(t.id==='f-pmv'&&PMV){const ti=document.querySelector('#mform [name=title]');const nt=PMV.titles[t.value];
-      if(ti&&nt&&ti.value===PMV.last){ti.value=nt;PMV.last=nt}return}
+    if((t.id==='f-pmv'||t.id==='f-pband')&&PMV){const ti=document.querySelector('#mform [name=title]'),b=(document.getElementById('f-pband')||{}).value||'',m=(document.getElementById('f-pmv')||{}).value||'';
+      const nt=PMV.titles[b+'|'+m];if(ti&&nt&&ti.value===PMV.last){ti.value=nt;PMV.last=nt}if(PMV.cnt)PMV.cnt();return}
     if(t.id==='fsown'){ST.own=t.value;return rerender()}
     if(t.dataset&&t.dataset.fstag){const no=t.dataset.no,k=t.dataset.fstag,val=(t.value||'').trim()||null;await setTag(no,{[k]:val});
       if(k==='remarks'){g.toast(`${t.dataset.lbl||no}: remark ${val?'saved':'cleared'}`);return}
