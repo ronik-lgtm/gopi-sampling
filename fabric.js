@@ -798,7 +798,6 @@ function pdfModal(nos,defTitle,keepOrder){
    ${ST.fac?`<p class="sm" style="margin:0">Only <b>${ST.fac}</b> stock (the factory filter is on).</p>`:`<label class="sm" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="split" style="width:auto"> Show GK / GKPL split</label>`}
    ${band?`<div class="row" style="gap:10px;align-items:flex-end"><div style="flex:1"><label for="f-pband">${esc(bc.name)} band</label><select id="f-pband" name="pband">${['','A','B','C'].map(b=>`<option value="${b}" ${ST.tier===b?'selected':''}>${b?esc(bc.name)+' '+b:'All bands'} · ${cnt('',b)}</option>`).join('')}</select></div>`:''}
    ${ST.noTags?'':`<div ${band?'style="flex:1"':''}><label for="f-pmv">Running / dead</label><select id="f-pmv" name="pmv">${[['','Running + dead (all)'],['running','Running only'],['dead','Dead stock only'],['none','Not marked only']].map(([k,l])=>`<option value="${k}" ${ST.mv===k?'selected':''}>${l}${band?'':` · ${cnt(k)}`}</option>`).join('')}</select></div>`}${band?`</div><p class="sm mut" id="f-pcnt" style="margin:0"></p>`:''}
-   ${ST.noTags?'':`<label class="sm" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="tags" style="width:auto" ${ST.mv||ST.own?'checked':''}> Show running / dead and owner (internal use)</label>`}
    <p class="sm mut" style="margin:0">Designs with no photo get a blank box. Add photos from the design or the design library.</p>`,
    {submit:'Create PDF',onSubmit:async v=>{
      const s=snap(),items=nos.filter(no=>mvOk(no,v.pmv||'')&&(!v.pband||tierNo(no)===v.pband)).map(no=>s.designs.get(no)).filter(Boolean);
@@ -806,7 +805,7 @@ function pdfModal(nos,defTitle,keepOrder){
      const keep=items.filter(d=>sumG(ST.fac?d.f[ST.fac]:d.g,v.grd)>0);if(keep.length)items.splice(0,items.length,...keep);
      if(!items.length)throw new Error('None of the selected designs has stock now');
      g.busy(true,'Preparing photos…');let doc;
-     try{doc=await buildPdf(items,{title:v.title.trim()||'Ready stock',lay:v.lay,grd:v.grd,split:!!v.split&&!ST.fac,fac:ST.fac,tags:!!v.tags})}finally{g.busy(false)}
+     try{doc=await buildPdf(items,{title:v.title.trim()||'Ready stock',lay:v.lay,grd:v.grd,split:!!v.split&&!ST.fac,fac:ST.fac,tags:false})}finally{g.busy(false)}
      showPdf(doc,`${FC.STOCK_PDF_NAME||(g.CFG.COMPANY||'Stock')} - ${v.title.trim()||'Ready stock'} - ${g.today()}`);return false}});
   if(band){PMV.cnt=()=>{const b=document.getElementById('f-pband').value,m=document.getElementById('f-pmv').value,k=cnt(m,b),el=document.getElementById('f-pcnt');
     if(el)el.innerHTML=k?`<b>${k}</b> design${k===1?'':'s'} in this PDF`:'<span style="color:#B3261E">No designs match: pick another band or running / dead</span>'};PMV.cnt()}
@@ -839,7 +838,7 @@ async function buildPdf(items,o){
   const gradeTxt=d=>o.grd==='all'?[['Fresh',gg(d).fresh],['GR',gg(d).gr],['Second',gg(d).second]].filter(x=>x[1]).map(x=>`${x[0]} ${fmt(x[1])}`).join('  ·  '):'';
   const splitTxt=d=>o.split?FACS.map(f=>{const v=sumG(d.f[f],o.grd);return v?`${f} ${fmt(v)}`:''}).filter(Boolean).join('  ·  '):'';
   const widthTxt=d=>[widthLabel(d,o.grd,o.fac),chadtiTxt(d,o.fac)].filter(Boolean).join('  ·  ');
-  const tagT=d=>o.tags?tagTxt(d.no):'';
+  const tagT=()=>''; // stock PDFs never show running / dead / owner
   const header=()=>{doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(...BR);doc.text(company,M,12);
     doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...GREY);doc.text(`${o.title}  ·  Stock as on ${dateTxt}`,W-M,12,{align:'right'});
     doc.setDrawColor(...LINE);doc.setLineWidth(.3);doc.line(M,15,W-M,15)};
@@ -893,7 +892,7 @@ async function buildPdf(items,o){
 /* ---------------- "Download PDF" for whatever tab is open ---------------- */
 function viewTitle(){
   const c=ST.cat&&catById(ST.cat);
-  const t=[c?c.name+(ST.tier?' '+ST.tier:''):'',ST.mv==='none'?'Not marked':ST.mv==='dead'?'Dead':ST.mv==='running'?'Running':'',ST.own==='__none'?'No owner':ST.own?ST.own+"'s":'',ST.fac].filter(Boolean).join(' · ');
+  const t=[c?c.name+(ST.tier?' '+ST.tier:''):'',ST.fac].filter(Boolean).join(' · ');
   return t?t+' stock':'Ready stock';
 }
 async function pagePdf(){
@@ -906,8 +905,8 @@ async function pagePdf(){
       rows:rows.map(r=>({cells:[r.c?r.c.name:'No category',r.d||'-',fmt(r.GK),fmt(r.GKPL),{t:fmt(r.GK+r.GKPL),b:1},fmt(r.fresh)]})),
       foot:['Total',rows.reduce((a,r)=>a+r.d,0),fmt(rows.reduce((a,r)=>a+r.GK,0)),fmt(rows.reduce((a,r)=>a+r.GKPL,0)),fmt(rows.reduce((a,r)=>a+r.GK+r.GKPL,0)),fmt(rows.reduce((a,r)=>a+r.fresh,0))]},'Stock by category')}
   if(ST.tab==='others'){const L=snap().others.filter(o=>tagPass(okey(o))).sort((a,b)=>catName(a.cat).localeCompare(catName(b.cat))||b.rolls-a.rolls);
-    return await run({title:'Stock without design no.',cols:[{h:'Quality (as in PDF)',w:4},{h:'Category',w:2},{h:'Grade',w:1},{h:'Factory',w:1},{h:'Panna',w:1},{h:'Chadti',w:1},{h:'Status / owner',w:2},{h:'Rolls',w:1,a:'r'}],
-      rows:L.map(o=>({cells:[o.quality,catName(o.cat),GRADES[o.grade],o.factory,pannaOf(o)||'-',o.chadti||'',tagTxt(okey(o)).replace('Owner: ',''),{t:fmt(o.rolls),b:1}]})),foot:['Total','','','','','','',fmt(L.reduce((a,o)=>a+o.rolls,0))]},'Without design no')}
+    return await run({title:'Stock without design no.',cols:[{h:'Quality (as in PDF)',w:4},{h:'Category',w:2},{h:'Grade',w:1},{h:'Factory',w:1},{h:'Panna',w:1},{h:'Chadti',w:1},{h:'Rolls',w:1,a:'r'}],
+      rows:L.map(o=>({cells:[o.quality,catName(o.cat),GRADES[o.grade],o.factory,pannaOf(o)||'-',o.chadti||'',{t:fmt(o.rolls),b:1}]})),foot:['Total','','','','','',fmt(L.reduce((a,o)=>a+o.rolls,0))]},'Without design no')}
   if(ST.tab==='changes'){const C=changeSets();if(!C)return g.toast('No changes yet',true);
     const sec=(t,L)=>L.length?[{head:`${t} · ${L.length}`},...L.map(r=>({no:r.no,cells:[{t:r.no,b:1},catName(r.cat),fmt(r.a),{t:fmt(r.b),b:1},{t:(r.b>r.a?'+':'')+fmt(r.b-r.a),c:r.b>r.a?[30,132,73]:[192,57,43]}]}))]:[];
     return await run({title:'Stock changes',sub:C.pairs.map(x=>`${x.f}: ${g.fd(x.a.report_date)} to ${g.fd(x.b.report_date)}`).join('  ·  '),photo:true,
