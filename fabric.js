@@ -331,12 +331,21 @@ function injectCss(){
 .fs-badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:#A20013;color:#fff;font-size:11px;line-height:18px;text-align:center}
 .fs-act{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.fs-achip{border:1px solid var(--line);background:var(--surface-2,#F2F4F7);color:inherit;border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer}.fs-achip.ghost{background:none}
 .fs-fpanel{margin-top:8px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card,#fff)}
+.fs-tagw{min-width:300px}.fs-mob{display:none}
 .fs-pills{display:none;gap:5px}.fs-sm{display:none}.fs-p{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--surface-2,#F2F4F7)}
 .fs-p.dead{background:#FEE2E2;color:#991B1B}.fs-p.running{background:#DCFCE7;color:#166534}.fs-p.set{background:#EDE9FE;color:#4C1D95}.fs-p.unset{color:var(--mut)}
 @media(max-width:760px){
  .fs-lg{display:none!important}.fs-sm{display:inline}.fs-head .btn{padding:8px 12px;min-height:0}.fs-head h1{font-size:22px}
  .fs-row .fs-tags select,.fs-row .fs-tags input{display:none}.fs-row .fs-pills{display:flex}
  .fs-fpanel .fs-bar select{flex:1 1 45%}
+ .fs-sc{min-width:760px}.fs-sc td:first-child{white-space:nowrap}
+ table.fs-cards,.fs-cards tbody{display:block;width:100%}.fs-cards thead,.fs-cards tr:has(th){display:none!important}
+ .fs-cards tr{display:grid!important;grid-template-columns:1fr auto;gap:6px 12px;padding:12px;border-bottom:1px solid var(--line)}
+ .fs-cards td{display:block;padding:0!important;border:0!important;background:none!important}
+ .fs-cards td.c-hide{display:none}.fs-cards td.c-main{grid-column:1;min-width:0;word-break:normal}.fs-cards td.c-big{grid-column:2;grid-row:1;text-align:right;font-size:17px}
+ .fs-cards td.c-full{grid-column:1/-1}.fs-cards .fs-mob{display:block}.fs-tagw{min-width:0}
+ .fs-cards .fs-tags select{flex:1 1 40%}.fs-cards .fs-rem{flex:1 1 100%}
+ .fs-cards~*,.scroll:has(.fs-cards){overflow:visible}
  .fs-tierbar .chips{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}
 }
 .fs-tier{display:inline-block;min-width:18px;text-align:center;font-weight:700;font-size:11px;border-radius:5px;padding:0 4px;color:#fff;background:#64748b}.fs-tier.tA{background:#1E8449}.fs-tier.tB{background:#B26A00}.fs-tier.tC{background:#C0392B}
@@ -437,9 +446,9 @@ function rowHTML(d){
    <div class="fs-n"><b>${fmt(tot(d))}</b><div class="sm mut">${split||'&nbsp;'}</div></div></div>`;
 }
 function othersTable(L){
-  return `<div class="scroll" style="margin-top:8px;background:#fff"><table class="t"><tr><th>Quality (as in PDF)</th><th>Category</th><th>Factory</th><th>Panna</th><th>Chadti</th><th class="n">Rolls</th>${ST.noTags?'':'<th>Running / dead · owner</th>'}${isAdmin()?'<th></th>':''}</tr>
-  ${L.map(o=>`<tr><td>${esc(o.quality)}${o.grade!=='fresh'?` <span class="pill" style="--c:#B26A00">${GRADES[o.grade]}</span>`:''}</td><td class="sm">${esc(catName(o.cat))}</td><td class="sm">${o.factory}</td><td class="sm">${esc(pannaOf(o)||'—')}</td><td class="sm">${esc(o.chadti||'')}</td><td class="n"><b>${fmt(o.rolls)}</b></td>${ST.noTags?'':`<td><div class="fs-tags" style="margin:0;min-width:300px">${tagCtl(okey(o),o.quality)}</div></td>`}
-   ${isAdmin()?`<td><button class="btn" data-fs="alias:${esc(QK(o.quality))}">Link to design</button></td>`:''}</tr>`).join('')}</table></div>`;
+  return `<div class="scroll" style="margin-top:8px;background:#fff"><table class="t fs-cards"><tr><th>Quality (as in PDF)</th><th>Category</th><th>Factory</th><th>Panna</th><th>Chadti</th><th class="n">Rolls</th>${ST.noTags?'':'<th>Running / dead · owner</th>'}${isAdmin()?'<th></th>':''}</tr>
+  ${L.map(o=>`<tr><td class="c-main"><b class="fs-mobb">${esc(o.quality)}</b>${o.grade!=='fresh'?` <span class="pill" style="--c:#B26A00">${GRADES[o.grade]}</span>`:''}<div class="fs-mob sm mut">${[catName(o.cat),o.factory,pannaOf(o),o.chadti?'Chadti '+o.chadti:''].filter(Boolean).map(esc).join(' · ')}</div></td><td class="sm c-hide">${esc(catName(o.cat))}</td><td class="sm c-hide">${o.factory}</td><td class="sm c-hide">${esc(pannaOf(o)||'—')}</td><td class="sm c-hide">${esc(o.chadti||'')}</td><td class="n c-big"><b>${fmt(o.rolls)}</b><div class="fs-mob sm mut">rolls</div></td>${ST.noTags?'':`<td class="c-full"><div class="fs-tags fs-tagw" style="margin:0">${tagCtl(okey(o),o.quality)}</div></td>`}
+   ${isAdmin()?`<td class="c-full"><button class="btn" data-fs="alias:${esc(QK(o.quality))}">Link to design</button></td>`:''}</tr>`).join('')}</table></div>`;
 }
 function tagFilters(){return `<select id="fsmv" aria-label="Running or dead" style="width:auto"><option value="">Running + dead</option>${Object.entries(MOVES).map(([k,v])=>`<option value="${k}" ${ST.mv===k?'selected':''}>${v}</option>`).join('')}<option value="none" ${ST.mv==='none'?'selected':''}>Not marked</option></select>
    <select id="fsown" aria-label="Owner" style="width:auto"><option value="">All owners</option>${OWNERS.map(o=>`<option ${ST.own===o?'selected':''}>${esc(o)}</option>`).join('')}<option value="__none" ${ST.own==='__none'?'selected':''}>No owner</option></select>`}
@@ -539,10 +548,10 @@ function vDead(){
    <p class="sm mut" style="margin:8px 0 0">Click an owner to see only their lots. Cleared = rolls when marked dead − rolls in the latest stock PDFs (all grades, both factories). <b>No plan yet</b> = open lots with no remark.</p>`
    :'<div class="empty">Nothing is marked as dead stock yet. Mark designs on the Designs tab.</div>';
   const list=all.filter(ownPass).sort((a,b)=>b.now-a.now);
-  const lots=list.length?`<div class="fs-scroll"><table class="fs-tbl" style="width:100%"><thead><tr><th>Lot</th><th>Category</th><th class="n">When marked</th><th class="n">Now</th><th class="n">Days</th><th>Owner · remark</th></tr></thead><tbody>
-   ${list.map(x=>`<tr${x.now<=0?' style="opacity:.55"':''}><td><b>${x.no?`<a href="javascript:void 0" data-fs="open:${esc(x.no)}">${esc(x.lbl)}</a>`:esc(x.lbl)}</b>${x.sub?`<div class="sm mut">${esc(x.sub)}</div>`:''}</td>
-    <td class="sm">${esc(catName(x.cat))}</td><td class="n">${fmt(x.was)}</td><td class="n"><b>${x.now<=0?'Cleared':fmt(x.now)}</b>${x.cleared&&x.now>0?`<div class="sm" style="color:#1E8449">−${fmt(x.cleared)}</div>`:''}</td>
-    <td class="n">${x.days??'—'}</td><td><div class="fs-tags" style="margin:0;min-width:300px">${tagCtl(x.key,x.lbl)}</div></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">No lots here.</div>';
+  const lots=list.length?`<div class="fs-scroll"><table class="fs-tbl fs-cards" style="width:100%"><thead><tr><th>Lot</th><th>Category</th><th class="n">When marked</th><th class="n">Now</th><th class="n">Days</th><th>Owner · remark</th></tr></thead><tbody>
+   ${list.map(x=>`<tr${x.now<=0?' style="opacity:.55"':''}><td class="c-main"><b>${x.no?`<a href="javascript:void 0" data-fs="open:${esc(x.no)}">${esc(x.lbl)}</a>`:esc(x.lbl)}</b>${x.sub?`<div class="sm mut">${esc(x.sub)}</div>`:''}<div class="fs-mob sm mut">${esc(catName(x.cat))} · marked ${fmt(x.was)} · ${x.days??0} days</div></td>
+    <td class="sm c-hide">${esc(catName(x.cat))}</td><td class="n c-hide">${fmt(x.was)}</td><td class="n c-big"><b>${x.now<=0?'Cleared':fmt(x.now)}</b>${x.cleared&&x.now>0?`<div class="sm" style="color:#1E8449">−${fmt(x.cleared)}</div>`:''}<div class="fs-mob sm mut">rolls</div></td>
+    <td class="n c-hide">${x.days??'—'}</td><td class="c-full"><div class="fs-tags fs-tagw" style="margin:0">${tagCtl(x.key,x.lbl)}</div></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">No lots here.</div>';
   const c=ST.cat&&catById(ST.cat);
   return `<div class="fs-bar"><select id="fscat" aria-label="Category" style="width:auto"><option value="">All categories</option>${sortCats().map(x=>`<option value="${x.id}" ${ST.cat===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
    <div class="panel"><h3 style="margin:0">Where the ${c?esc(c.name)+' ':''}stock sits</h3>${bar}<p class="sm mut" style="margin:8px 0 0">Rolls in the latest stock PDFs, all grades, both factories. Running and Dead are what you marked; everything else is Not marked.</p></div>
@@ -785,7 +794,7 @@ function pdfModal(nos,defTitle,keepOrder){
   g.modal('Make stock PDF',`<p class="sm mut" style="margin:0">${n} design${n>1?'s':''} · stock as on ${FACS.map(f=>latest(f)?`${f} ${g.fd(latest(f).report_date)}`:'').filter(Boolean).join(', ')}</p>
    ${g.fld('title','Title on the PDF',defTitle||'Ready stock','text','required')}
    <div><label for="f-lay">Layout</label><select id="f-lay" name="lay"><option value="grid">6 per page (photo cards)</option><option value="one">1 per page (big photo)</option><option value="list">List with small photos</option></select></div>
-   <div><label for="f-grd">Stock to show</label><select id="f-grd" name="grd"><option value="fresh">Fresh only</option><option value="fg">Fresh + GR as one total (grades not mentioned)</option><option value="all" ${ST.grade==='all'?'selected':''}>Fresh + GR + Second (shown separately)</option><option value="allc">Fresh + GR + Second as one total (grades not mentioned)</option></select></div>
+   <div><label for="f-grd">Stock to show</label><select id="f-grd" name="grd"><option value="fresh">Fresh only</option><option value="fg" selected>Fresh + GR as one total (grades not mentioned)</option><option value="all">Fresh + GR + Second (shown separately)</option><option value="allc">Fresh + GR + Second as one total (grades not mentioned)</option></select></div>
    ${ST.fac?`<p class="sm" style="margin:0">Only <b>${ST.fac}</b> stock (the factory filter is on).</p>`:`<label class="sm" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="split" style="width:auto"> Show GK / GKPL split</label>`}
    ${band?`<div class="row" style="gap:10px;align-items:flex-end"><div style="flex:1"><label for="f-pband">${esc(bc.name)} band</label><select id="f-pband" name="pband">${['','A','B','C'].map(b=>`<option value="${b}" ${ST.tier===b?'selected':''}>${b?esc(bc.name)+' '+b:'All bands'} · ${cnt('',b)}</option>`).join('')}</select></div>`:''}
    ${ST.noTags?'':`<div ${band?'style="flex:1"':''}><label for="f-pmv">Running / dead</label><select id="f-pmv" name="pmv">${[['','Running + dead (all)'],['running','Running only'],['dead','Dead stock only'],['none','Not marked only']].map(([k,l])=>`<option value="${k}" ${ST.mv===k?'selected':''}>${l}${band?'':` · ${cnt(k)}`}</option>`).join('')}</select></div>`}${band?`</div><p class="sm mut" id="f-pcnt" style="margin:0"></p>`:''}
