@@ -854,16 +854,28 @@ function harvest(f){FB=FB.map((b,i)=>({bar:b.bar,yarn:f[`yarn_${i}`]?.value.trim
 let FIMG=[];
 // copy only the bar set-up (yarn, taar, beams, notation) from an earlier program
 const copyBars=s=>(s.bars||[]).map(b=>({bar:b.bar,yarn:b.yarn||'',taar:b.taar??null,beams:b.beams??null,disc:b.disc||'',threading:''}));
-function copyPanel(prev,from){
+// everything from a design's card (AI-read recipe), or from its linked program if the card is not read
+function fromDesign(d){
+ const r=d&&d.recipe;
+ if(r&&(r.bars||[]).length)return {src:'card',checked:!!d.recipe_checked,f:{machine:r.machine||'',on_mach:r.onmc?r.onmc+'"':'',cpc:r.cpc??'',gsm:r.gsm??''},
+  bars:r.bars.map((b,i)=>({bar:b.bar||'L'+(i+1),yarn:b.yarn||'',taar:b.tar??null,beams:b.beams??null,disc:b.disc||'',threading:b.threading||''}))};
+ const p=linked(d);
+ if(p&&(p.bars||[]).length)return {src:'program',p,f:{machine:p.machine||'',on_mach:p.on_mach||'',cpc:p.cpc??'',gsm:p.gsm??''},bars:JSON.parse(JSON.stringify(p.bars))};
+ return null;
+}
+function copyPanel(prev,from,fromDes){
  const rec=prev.slice(0,6),grp=['in_dev','developed','at_mill','received','draft','dropped'].map(k=>[k,prev.filter(x=>stageOf(x)===k)]).filter(x=>x[1].length);
  const lbl=x=>`#${esc(x.program_no)} ${esc(x.name)}${x.design_no?' · D.No '+esc(x.design_no):''}`;
  return `<div class="panel"><label for="copyfrom">Start from an earlier program</label>
   <p class="sm mut" style="margin:0 0 8px">Fills only yarn, taar, beams and notation for each bar. Everything else stays blank.</p>
   <div class="chips" style="margin-bottom:8px">${rec.map(x=>`<button type="button" class="chip" data-cf="${x.id}">#${esc(x.program_no)} ${esc(x.name).slice(0,22)}</button>`).join('')}</div>
   <select id="copyfrom"><option value="">— Pick any program —</option>${grp.map(([k,L])=>`<optgroup label="${STAGES[k].label}">${L.map(x=>`<option value="${x.id}" ${from===x.id?'selected':''}>${lbl(x)}</option>`).join('')}</optgroup>`).join('')}</select>
+  <label for="cfdes" style="margin-top:12px">Or start from a design card (copies everything: machine, width, CPC, GSM and all bars, so you only change the yarns)</label>
+  <input id="cfdes" list="dl-cfdes" placeholder="Type a design no., e.g. 2389" autocomplete="off" value="${fromDes?esc((des(fromDes)||{}).design_no||''):''}">
+  <datalist id="dl-cfdes">${S.designs.filter(d=>fromDesign(d)).map(d=>`<option value="${esc(d.design_no)}">${d.name?esc(d.name):''}</option>`).join('')}</datalist>
   <div id="cfnote" class="sm" style="margin-top:8px"></div></div>`;
 }
-function vForm(id,from){
+function vForm(id,from,fromDes){
  if(!canEdit())return '<p>You have view-only access.</p>';
  const p=id?prog(id):null;if(id&&!p)return '<p>Program not found.</p>';
  const v=p||{program_no:nextNo(),name:'',machine:'',on_mach:'',gsm:'',cpc:'',fabric_mtrs:'',purpose:'',notes:''};
@@ -873,7 +885,7 @@ function vForm(id,from){
  return `<a href="${p?'#p-'+p.id:'#programs'}" class="sm mut">‹ ${p?'Back to program':'Programs'}</a>
  <h1 style="margin-top:6px">${p?'Edit program #'+esc(p.program_no):'New sampling program'}</h1>
  <form id="pform" novalidate>
- ${!p&&prev.length?copyPanel(prev,from):''}
+ ${!p&&(prev.length||S.designs.length)?copyPanel(prev,from,fromDes):''}
  <div class="panel"><div class="grid">
   ${fld('program_no','Program no.',v.program_no,'number','required inputmode="numeric"')}
   <div style="grid-column:span 2">${fld('pname','Name',v.name,'text','required placeholder="e.g. New Design (MD) - Pink2"')}</div>
@@ -911,6 +923,19 @@ function bindForm(id){
   FB=copyBars(s);$('#bars').innerHTML=barsHTML();if(cf)cf.value=s.id;
   note.innerHTML=`✓ Bars copied from <b>#${esc(s.program_no)} ${esc(s.name)}</b> (${FB.length} bar${FB.length>1?'s':''}). Change what's different. <button type="button" class="btn ghost" id="cfundo">Clear</button>`;
   $('#cfundo').onclick=()=>{if(cf)cf.value='';applyCopy(null)}};
+ const BLANKF={};['machine','on_mach','cpc','gsm'].forEach(k=>BLANKF[k]=f[k].value);
+ const cd=$('#cfdes'),applyDes=()=>{const note=$('#cfnote'),no=cd.value.trim();if(!no)return;
+  const d=desByNo(no);if(!d){note.innerHTML=`<span style="color:var(--bad)">Design ${esc(no)} is not in the library.</span>`;return}
+  const x=fromDesign(d);
+  if(!x){note.innerHTML=`<span style="color:var(--bad)">${esc(d.design_no)} has no card details yet. Open it in the Design library and tap <b>Read card with AI</b> first.</span>`;return}
+  if(cf)cf.value='';
+  Object.entries(x.f).forEach(([k,v])=>{if(f[k])f[k].value=v??''});FB=x.bars;$('#bars').innerHTML=barsHTML();
+  FB.forEach((_,i)=>{const y=f[`yarn_${i}`];if(y){y.style.outline='2px solid #F59E0B';y.style.outlineOffset='1px'}});
+  if(!f.pname.value.trim())f.pname.value=`Based on ${d.design_no} - `;
+  note.innerHTML=`✓ Copied everything from ${x.src==='card'?'the card of':'program #'+esc(x.p.program_no)+', linked to'} <b>D.No ${esc(d.design_no)}</b>: machine, width, CPC, GSM and ${FB.length} bars. Yarn boxes are outlined: change the ones that are different.${x.src==='card'&&!x.checked?' <span style="color:var(--warn)">This card was read by AI and not checked yet, so glance over the numbers.</span>':''} <button type="button" class="btn ghost" id="cfundo">Clear</button>`;
+  $('#cfundo').onclick=()=>{cd.value='';Object.entries(BLANKF).forEach(([k,v])=>f[k].value=v);applyCopy(null)};
+  const y0=f.yarn_0;if(y0)y0.focus()};
+ if(cd){cd.onchange=applyDes;if(cd.value)applyDes()}
  if(cf){cf.onchange=()=>applyCopy(cf.value);f.querySelectorAll('[data-cf]').forEach(b=>b.onclick=()=>applyCopy(b.dataset.cf));if(cf.value)applyCopy(cf.value)}
  let mode='save';
  f.querySelectorAll('[type=submit]').forEach(b=>b.onclick=()=>mode=b.dataset.mode);
@@ -1121,7 +1146,7 @@ function recipePanel(d){
  if(S.noRecipe)return '';
  const head=`<div class="row"><h3 style="margin:0">Recipe</h3>${r?(d.recipe_checked?'<span class="pill" style="--c:var(--ok)">Checked</span>':'<span class="pill" style="--c:var(--warn)">Read by AI · not checked yet</span>'):''}<span class="sp"></span>
   ${E&&r?`<button class="btn" data-rc="edit" data-id="${d.id}">${d.recipe_checked?'Edit':'Check &amp; correct'}</button>`:''}
-  ${E&&photo?`<button class="btn ${r?'ghost':'pri'}" data-rc="read" data-id="${d.id}">${r?'Read again with AI':'Read card with AI'}</button>`:''}</div>`;
+  ${E&&photo?`<button class="btn ${r?'ghost':'pri'}" data-rc="read" data-id="${d.id}">${r?'Read again with AI':'Read card with AI'}</button>`:''}${E&&fromDesign(d)?`<a class="btn" href="#new-des-${d.id}">New program from this card</a>`:''}</div>`;
  if(!r)return `<div class="panel">${head}<p class="mut sm" style="margin:8px 0 0">${photo?'No typed recipe yet. The AI can read it from the card photo (about ₹2 per card); you check it before it counts.':'Add the back photo of the card, then the AI can read the recipe from it.'}</p></div>`;
  const mismatch=r.design_no&&String(r.design_no).trim().toLowerCase()!==String(d.design_no).trim().toLowerCase();
  return `<div class="panel">${head}
@@ -1718,6 +1743,7 @@ function route(){
  else if(h.startsWith('p-')){key='programs';app.innerHTML=vDetail(h.slice(2))}
  else if(h.startsWith('edit-')){key='programs';app.innerHTML=vForm(h.slice(5));bindForm(h.slice(5))}
  else if(h==='new'){app.innerHTML=vForm(null);bindForm(null)}
+ else if(h.startsWith('new-des-')){key='new';app.innerHTML=vForm(null,null,h.slice(8));bindForm(null)}
  else if(h.startsWith('new-from-')){key='new';app.innerHTML=vForm(null,h.slice(9));bindForm(null)}
  else if(h==='programs')app.innerHTML=vList();
  else if(h==='stock'||h==='mill'||h==='office'){if(window.Stock)Stock.route(h,app);else app.innerHTML='<div class="panel">stock.js is missing. Upload it to GitHub next to index.html.</div>'}
