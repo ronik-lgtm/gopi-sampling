@@ -569,7 +569,7 @@ function deadPdfModal(){
      if(!sel.length)throw new Error('Tick at least one owner');
      const groups=sel.map(k=>({name:nm(k),L:by.get(k).filter(x=>f.done.checked||x.now>0).sort((a,b)=>b.now-a.now),all:by.get(k)}));
      let doc;try{doc=await deadPdf({title:f.title.value.trim()||'Dead stock',groups,photo:f.photo.checked,page:f.page.checked,cat:c})}finally{g.busy(false)}
-     g.closeModal();showPdf(doc,`${g.CFG.COMPANY||'Stock'} - ${f.title.value.trim()||'Dead stock'} - ${g.today()}`);
+     showPdf(doc,`${g.CFG.COMPANY||'Stock'} - ${f.title.value.trim()||'Dead stock'} - ${g.today()}`);return false; // keep the 'PDF ready' box open
    }});
   const box=document.getElementById('mform');
   document.getElementById('dp-all').onclick=()=>box.querySelectorAll('[name=own]').forEach(i=>i.checked=true);
