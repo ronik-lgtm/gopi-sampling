@@ -11,7 +11,7 @@ const esc=s=>G().esc(s);
 const FC=Object.assign({SAME_DESIGNS:{'2307':'11581'},FACTORIES:{GK:'Gopi Knitts',GKPL:'Gopi Knitting Pvt Ltd'}},(window.APP_CONFIG||{}).FABRIC_STOCK||{});
 const FACS=['GK','GKPL'];
 const TB={u:'fabric_stock_uploads',l:'fabric_stock_lines',c:'fabric_stock_categories',dc:'fabric_stock_design_cats',a:'fabric_stock_aliases',t:'fabric_stock_design_tags'};
-const ST={uploads:[],lines:[],cats:[],dcats:[],aliases:[],loaded:false,missing:false,tab:'designs',q:'',cat:'',grade:'fresh',fac:'',sort:'rolls',sel:new Set(),tier:'',tags:[],noTags:false,mv:'',own:''};
+const ST={uploads:[],lines:[],cats:[],dcats:[],aliases:[],loaded:false,missing:false,tab:'designs',q:'',cat:'',grade:'fresh',fac:'',sort:'rolls',sel:new Set(),tier:'',dOwn:'',noMark:false,tags:[],noTags:false,mv:'',own:''};
 const OWNERS=FC.OWNERS||['Ronik','Shyam','Mehulbhai','Tusharbhai','Sunilbhai','Gaurav','Bunty'];
 const MOVES={running:'Running',dead:'Dead stock'};
 // automatic stock bands per category: [A from, B from] rolls; below B = C. Change here or in config.js FABRIC_STOCK.TIERS
@@ -194,8 +194,11 @@ async function setTag(no,patch){
   if(cur.remarks!=null||'remarks' in patch)row.remarks=('remarks' in patch?patch.remarks:cur.remarks)||null;
   if(!row.movement&&!row.owner&&!row.remarks){await db.del(TB.t,'design_no',no);return}
   row.updated_at=new Date().toISOString();row.updated_by=(G().S.user&&G().S.user.email)||null;
-  try{await db.upsert(TB.t,row,'design_no')}
-  catch(e){if(/remarks/i.test(e.message||''))throw new Error('Remarks need a one-time database update: run fabric_tags_remarks.sql in Supabase.');throw e}
+  if(row.movement==='dead'&&cur.movement!=='dead'&&!ST.noMark){row.marked_at=row.updated_at;row.rolls_at_mark=rollsNow(no)}
+  try{
+    try{await db.upsert(TB.t,row,'design_no')}
+    catch(e){if(!/rolls_at_mark|marked_at/i.test(e.message||''))throw e;ST.noMark=true;delete row.marked_at;delete row.rolls_at_mark;await db.upsert(TB.t,row,'design_no')}
+  }catch(e){if(/remarks/i.test(e.message||''))throw new Error('Remarks need a one-time database update: run fabric_tags_remarks.sql in Supabase.');throw e}
   if(!G().DEMO){const i=ST.tags.findIndex(t=>t.design_no===no);if(i>=0)ST.tags[i]={...ST.tags[i],...row};else ST.tags.push(row)}
 }
 // rows without a design no. are tagged by factory + PDF quality text + panna (stays the same across uploads)
@@ -318,6 +321,7 @@ function injectCss(){
 .fs-tbl{border-collapse:collapse;font-size:13px}.fs-tbl th{text-align:left;font-weight:600;color:var(--mut,#64748b);padding:6px 8px;border-bottom:1px solid var(--line,#e5e7eb)}.fs-tbl td{padding:6px 8px;border-bottom:1px solid var(--line,#e5e7eb);word-break:break-all}
 .fs-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;background:var(--surface-2,#f1f5f9);white-space:nowrap}.fs-pill.ok{background:#DCFCE7;color:#166534}.fs-pill.bad{background:#FEE2E2;color:#991B1B}
 .fs-rem{flex:1 1 240px;min-width:200px;height:28px!important;min-height:0!important;padding:2px 8px!important;font-size:12px!important;border-radius:8px!important;border-color:#FCA5A5!important}
+.fs-sc tr.on td{background:var(--surface-2,#F2F4F7)}.fs-sc tbody tr:hover td{background:var(--hover,#F7F8FA)}.fs-scroll{overflow-x:auto}
 .fs-tier{display:inline-block;min-width:18px;text-align:center;font-weight:700;font-size:11px;border-radius:5px;padding:0 4px;color:#fff;background:#64748b}.fs-tier.tA{background:#1E8449}.fs-tier.tB{background:#B26A00}.fs-tier.tC{background:#C0392B}
 .fs-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px}
 .fs-tag{width:auto!important;min-height:0!important;height:28px;padding:2px 24px 2px 8px!important;font-size:12px!important;border-radius:8px!important}
@@ -344,9 +348,9 @@ function view(){
   const fresh=dl.filter(d=>d.g.fresh>0).length;
   const head=`<div class="row"><h1>Fabric stock</h1><span class="sp"></span>${ST.uploads.length&&!ST.missing?`<button class="btn" data-fs="pagepdf">Download PDF</button>`:''}${canEdit()?`<button class="btn" data-fs="bulkph">Bulk photos</button>`:''}${admin?`<button class="btn pri" data-fs="upload">Upload stock PDF</button>`:''}</div>
   <div class="fs-top"><div class="fs-kpi"><div class="l">Total</div><div class="v">${fmt(tot.GK+tot.GKPL)}</div><div class="s">rolls · ${fresh} designs in fresh stock</div></div>${asOn}</div>
-  <div class="fs-bar"><div class="chips">${chip(ST.tab==='designs','tab:designs','Designs')}${chip(ST.tab==='cats','tab:cats','Categories')}${chip(ST.tab==='others','tab:others',`Without design no. · ${s.others.length}`)}${chip(ST.tab==='changes','tab:changes','Changes')}${chip(ST.tab==='uploads','tab:uploads','Uploads')}</div></div>`;
+  <div class="fs-bar"><div class="chips">${chip(ST.tab==='designs','tab:designs','Designs')}${chip(ST.tab==='cats','tab:cats','Categories')}${chip(ST.tab==='others','tab:others',`Without design no. · ${s.others.length}`)}${ST.noTags?'':chip(ST.tab==='dead','tab:dead','Dead stock')}${chip(ST.tab==='changes','tab:changes','Changes')}${chip(ST.tab==='uploads','tab:uploads','Uploads')}</div></div>`;
   if(!ST.uploads.length)return head+`<div class="panel"><div class="empty">No stock yet.${admin?' Tap <b>Upload stock PDF</b> and choose the GK and GKPL “TOTAL STOCK” PDFs (you can pick both at once).':' Ronik will upload the stock PDFs.'}</div></div>`;
-  const body=ST.tab==='cats'?vCats():ST.tab==='others'?vOthers():ST.tab==='changes'?vChanges():ST.tab==='uploads'?vUploads():vDesigns();
+  const body=ST.tab==='dead'?vDead():ST.tab==='cats'?vCats():ST.tab==='others'?vOthers():ST.tab==='changes'?vChanges():ST.tab==='uploads'?vUploads():vDesigns();
   return head+body+selBar();
 }
 function filtered(){
@@ -459,6 +463,67 @@ function vChanges(){
    ${L.sort((x,y)=>Math.abs(y.b-y.a)-Math.abs(x.b-x.a)).map(r=>`<tr><td><a href="#fabric" data-fs="open:${esc(r.no)}"><span class="dno">${esc(r.no)}</span></a></td><td class="sm">${esc(catName(r.cat))}</td><td class="n">${fmt(r.a)}</td><td class="n"><b>${fmt(r.b)}</b></td><td class="n" style="color:${c}">${r.b>r.a?'+':''}${fmt(r.b-r.a)}</td></tr>`).join('')}</table></div>`:'';
   return `<p class="sm mut" style="margin:12px 0 0">All grades, ${pairs.map(x=>`${x.f}: ${G().fd(x.a.report_date)} → ${G().fd(x.b.report_date)}`).join(' · ')}</p>
   ${sec('Sold out / delivered (now 0)',out,'#C0392B')}${sec('Reduced',down,'#C0392B')}${sec('New in stock',neu,'#1E8449')}${sec('Increased',up,'#1E8449')}${R.length?'':'<div class="panel"><div class="empty">No change between the last two uploads.</div></div>'}`;
+}
+/* ---------------- dead stock analysis ---------------- */
+function rollsNow(key){const s=snap();
+  if(String(key).startsWith('Q:'))return s.others.filter(o=>okey(o)===key).reduce((a,o)=>a+o.rolls,0);
+  const d=s.designs.get(key);return d?sumG(d.g,'all'):0}
+function itemInfo(key){const s=snap();
+  if(String(key).startsWith('Q:')){const o=s.others.find(x=>okey(x)===key);
+    if(o)return {lbl:o.quality,sub:[o.factory,pannaOf(o)].filter(Boolean).join(' · '),cat:o.cat};
+    const [f,q,pn]=key.slice(2).split('|');return {lbl:q,sub:[f,pn].filter(Boolean).join(' · '),cat:null}}
+  const d=s.designs.get(key);return {lbl:key,sub:d?widthLabel(d,'all'):'',cat:d?d.cat:null,no:key}}
+const daysSince=t=>t?Math.max(0,Math.floor((Date.now()-new Date(t))/864e5)):null;
+const ownPass=x=>!ST.dOwn||(ST.dOwn==='__none'?!x.owner:x.owner===ST.dOwn);
+function deadItems(){
+  return ST.tags.filter(t=>t.movement==='dead').map(t=>{const now=rollsNow(t.design_no),inf=itemInfo(t.design_no),was=t.rolls_at_mark!=null?+t.rolls_at_mark:now;
+    return {key:t.design_no,t,now,was,cleared:Math.max(0,was-now),owner:t.owner||'',days:daysSince(t.marked_at||t.updated_at),...inf}})
+   .filter(x=>!ST.cat||(x.cat&&x.cat.id===ST.cat));
+}
+let BACKFILL=false;
+async function backfillMarks(){ // lots marked dead before this feature: start counting from the stock on the day it is recorded
+  if(BACKFILL||ST.noMark||!isAdmin())return;BACKFILL=true;
+  const L=ST.tags.filter(t=>t.movement==='dead'&&t.rolls_at_mark==null);if(!L.length)return;
+  try{for(const t of L){const row={design_no:t.design_no,rolls_at_mark:rollsNow(t.design_no),marked_at:t.marked_at||t.updated_at||new Date().toISOString()};
+    await db.upsert(TB.t,row,'design_no');if(!G().DEMO)Object.assign(t,row)}}
+  catch(e){if(/rolls_at_mark|marked_at/i.test(e.message||''))ST.noMark=true}
+}
+function vDead(){
+  setTimeout(backfillMarks,0);
+  const s=snap(),inCat=x=>!ST.cat||(x&&x.id===ST.cat);
+  const B={running:0,none:0,deadO:0,deadN:0};
+  const add=(key,r)=>{const t=tagOf(key);if(t.movement==='running')B.running+=r;else if(t.movement==='dead')B[t.owner?'deadO':'deadN']+=r;else B.none+=r};
+  s.designs.forEach(d=>{if(inCat(d.cat))add(d.no,sumG(d.g,'all'))});
+  s.others.forEach(o=>{if(inCat(o.cat))add(okey(o),o.rolls)});
+  const T=B.running+B.none+B.deadO+B.deadN||1,pc=v=>Math.round(v/T*100);
+  const seg=[['running','Running','#3FA34D'],['none','Not marked','#CBD2DC'],['deadO','Dead: owner assigned','#E8A33D'],['deadN','Dead: no owner','#B3261E']];
+  const bar=`<div style="display:flex;height:14px;border-radius:8px;overflow:hidden;gap:2px;margin:12px 0 10px">${seg.filter(([k])=>B[k]>0).map(([k,,c])=>`<div title="${fmt(B[k])} rolls" style="flex:${B[k]};background:${c}"></div>`).join('')}</div>
+   <div class="sm" style="display:flex;flex-wrap:wrap;gap:6px 18px">${seg.map(([k,l,c])=>`<span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${c};margin-right:6px"></span>${l} <b>${fmt(B[k])}</b> <span class="mut">rolls · ${pc(B[k])}%</span></span>`).join('')}</div>`;
+  const all=deadItems(),own=new Map();
+  all.forEach(x=>{const k=x.owner||'';if(!own.has(k))own.set(k,[]);own.get(k).push(x)});
+  const rows=[...own.entries()].map(([o,L])=>{const open=L.filter(x=>x.now>0),now=L.reduce((a,x)=>a+x.now,0),was=L.reduce((a,x)=>a+x.was,0),cl=L.reduce((a,x)=>a+x.cleared,0);
+    return {o,open:open.length,done:L.length-open.length,now,was,cl,p:was?Math.round(cl/was*100):0,noPlan:open.filter(x=>!(x.t.remarks||'').trim()).length,
+      top:open.slice().sort((a,b)=>b.now-a.now).slice(0,3)}}).sort((a,b)=>(!a.o)-(!b.o)||b.now-a.now);
+  const tot=rows.reduce((a,r)=>({now:a.now+r.now,was:a.was+r.was,cl:a.cl+r.cl,open:a.open+r.open,noPlan:a.noPlan+r.noPlan}),{now:0,was:0,cl:0,open:0,noPlan:0});
+  const sc=rows.length?`<div class="fs-scroll"><table class="fs-tbl fs-sc" style="width:100%"><thead><tr><th>Owner</th><th class="n">Open lots</th><th class="n">Rolls to clear now</th><th class="n">Rolls when marked</th><th class="n">Cleared</th><th>Progress</th><th class="n">No plan yet</th><th>Biggest lots</th></tr></thead><tbody>
+   ${rows.map(r=>`<tr data-fs="downer:${esc(r.o||'__none')}" class="${ST.dOwn===(r.o||'__none')?'on':''}" style="cursor:pointer"><td><b>${r.o?esc(r.o):'<span style="color:#B3261E">No owner</span>'}</b></td>
+    <td class="n">${r.open}${r.done?` <span class="sm mut">+${r.done} done</span>`:''}</td><td class="n"><b>${fmt(r.now)}</b></td><td class="n">${fmt(r.was)}</td><td class="n">${fmt(r.cl)}</td>
+    <td><div style="display:flex;align-items:center;gap:8px"><div style="width:90px;height:6px;border-radius:4px;background:var(--surface-2,#EEF0F3);overflow:hidden"><div style="width:${r.p}%;height:100%;background:#3FA34D"></div></div><span class="sm">${r.p}%</span></div></td>
+    <td class="n">${r.noPlan?`<span style="color:#B3261E">${r.noPlan}</span>`:'—'}</td>
+    <td class="sm">${r.top.map(x=>`${esc(x.lbl)} <span class="mut">${fmt(x.now)} rolls${x.t.remarks?' · '+esc(x.t.remarks.slice(0,40)):''}</span>`).join('<br>')||'—'}</td></tr>`).join('')}
+   <tr><td><b>Total</b></td><td class="n"><b>${tot.open}</b></td><td class="n"><b>${fmt(tot.now)}</b></td><td class="n">${fmt(tot.was)}</td><td class="n">${fmt(tot.cl)}</td><td class="sm">${tot.was?Math.round(tot.cl/tot.was*100):0}%</td><td class="n">${tot.noPlan||'—'}</td><td></td></tr></tbody></table></div>
+   <p class="sm mut" style="margin:8px 0 0">Click an owner to see only their lots. Cleared = rolls when marked dead − rolls in the latest stock PDFs (all grades, both factories). <b>No plan yet</b> = open lots with no remark.</p>`
+   :'<div class="empty">Nothing is marked as dead stock yet. Mark designs on the Designs tab.</div>';
+  const list=all.filter(ownPass).sort((a,b)=>b.now-a.now);
+  const lots=list.length?`<div class="fs-scroll"><table class="fs-tbl" style="width:100%"><thead><tr><th>Lot</th><th>Category</th><th class="n">When marked</th><th class="n">Now</th><th class="n">Days</th><th>Owner · remark</th></tr></thead><tbody>
+   ${list.map(x=>`<tr${x.now<=0?' style="opacity:.55"':''}><td><b>${x.no?`<a href="javascript:void 0" data-fs="open:${esc(x.no)}">${esc(x.lbl)}</a>`:esc(x.lbl)}</b>${x.sub?`<div class="sm mut">${esc(x.sub)}</div>`:''}</td>
+    <td class="sm">${esc(catName(x.cat))}</td><td class="n">${fmt(x.was)}</td><td class="n"><b>${x.now<=0?'Cleared':fmt(x.now)}</b>${x.cleared&&x.now>0?`<div class="sm" style="color:#1E8449">−${fmt(x.cleared)}</div>`:''}</td>
+    <td class="n">${x.days??'—'}</td><td><div class="fs-tags" style="margin:0;min-width:300px">${tagCtl(x.key,x.lbl)}</div></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">No lots here.</div>';
+  const c=ST.cat&&catById(ST.cat);
+  return `<div class="fs-bar"><select id="fscat" aria-label="Category" style="width:auto"><option value="">All categories</option>${sortCats().map(x=>`<option value="${x.id}" ${ST.cat===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
+   <div class="panel"><h3 style="margin:0">Where the ${c?esc(c.name)+' ':''}stock sits</h3>${bar}<p class="sm mut" style="margin:8px 0 0">Rolls in the latest stock PDFs, all grades, both factories. Running and Dead are what you marked; everything else is Not marked.</p></div>
+   <div class="panel" style="margin-top:14px"><h3 style="margin:0 0 10px">Owner scorecard</h3>${sc}</div>
+   <div class="panel" style="margin-top:14px"><div class="row"><h3 style="margin:0">Dead lots${ST.dOwn?` · ${ST.dOwn==='__none'?'No owner':esc(ST.dOwn)}`:''}</h3><span class="sp"></span>${ST.dOwn?'<button class="btn ghost" data-fs="downer:">Show all owners</button>':''}</div>${lots}</div>`;
 }
 function vUploads(){
   const L=ST.uploads.slice().sort(byDate),cur=new Set(FACS.map(f=>latest(f)&&latest(f).id));
@@ -707,6 +772,16 @@ async function pagePdf(){
     return await run({title:'Stock changes',sub:C.pairs.map(x=>`${x.f}: ${g.fd(x.a.report_date)} to ${g.fd(x.b.report_date)}`).join('  ·  '),photo:true,
       cols:[{h:'Design',w:1.4},{h:'Category',w:2},{h:'Before',w:1,a:'r'},{h:'Now',w:1,a:'r'},{h:'Change',w:1,a:'r'}],
       rows:[...sec('Sold out / delivered (now 0)',C.out),...sec('Reduced',C.down),...sec('New in stock',C.neu),...sec('Increased',C.up)]},'Stock changes')}
+  if(ST.tab==='dead'){const L=deadItems().filter(ownPass),by=new Map();
+    L.forEach(x=>{const k=x.owner||'No owner';if(!by.has(k))by.set(k,[]);by.get(k).push(x)});
+    const rows=[],sum=(X,k)=>X.reduce((a,x)=>a+x[k],0);
+    [...by.entries()].sort((a,b)=>(a[0]==='No owner')-(b[0]==='No owner')||sum(b[1],'now')-sum(a[1],'now')).forEach(([o,X])=>{
+      const now=sum(X,'now'),was=sum(X,'was');
+      rows.push({head:`${o} · ${X.filter(x=>x.now>0).length} open lots · ${fmt(now)} rolls to clear · ${was?Math.round((was-now)/was*100):0}% cleared`});
+      X.sort((a,b)=>b.now-a.now).forEach(x=>rows.push({no:x.no,cells:[{t:x.lbl,b:1},catName(x.cat),fmt(x.was),{t:x.now<=0?'Cleared':fmt(x.now),b:1},x.days??'-',x.t.remarks||'']}))});
+    const c=ST.cat&&catById(ST.cat);
+    return await run({title:`Dead stock${c?' · '+c.name:''}${ST.dOwn?' · '+(ST.dOwn==='__none'?'No owner':ST.dOwn):''}`,photo:true,
+      cols:[{h:'Lot',w:2},{h:'Category',w:1.2},{h:'Marked',w:.8,a:'r'},{h:'Now',w:.8,a:'r'},{h:'Days',w:.6,a:'r'},{h:'Remark',w:3.2}],rows},'Dead stock')}
   if(ST.tab==='uploads'){const L=ST.uploads.slice().sort(byDate);
     return await run({title:'Stock uploads',cols:[{h:'Stock as on',w:1.3},{h:'Factory',w:1},{h:'File',w:3.5},{h:'Rows',w:.8,a:'r'},{h:'Rolls',w:1,a:'r'}],
       rows:L.map(u=>({cells:[g.fd(u.report_date),u.factory,u.file_name||'',u.line_count??'-',{t:fmt(u.total_rolls),b:1}]}))},'Stock uploads')}
@@ -779,6 +854,7 @@ document.addEventListener('click',async e=>{
     if(a==='grade'){ST.grade=x;return rerender()}
     if(a==='fac'){ST.fac=x;return rerender()}
     if(a==='tier'){ST.tier=x;return relist()}
+    if(a==='downer'){ST.dOwn=ST.dOwn===x?'':x;return rerender()}
     if(a==='gocat'){ST.cat=x;ST.tier='';ST.tab='designs';ST.grade='all';return rerender()}
     if(a==='open'){g.closeModal();return openDesign(x)}
     if(a==='selall'){filtered().forEach(d=>x==='1'?ST.sel.add(d.no):ST.sel.delete(d.no));return relist()}
@@ -816,7 +892,7 @@ document.addEventListener('change',async e=>{
     if(t.dataset&&t.dataset.fstag){const no=t.dataset.no,k=t.dataset.fstag,val=(t.value||'').trim()||null;await setTag(no,{[k]:val});
       if(k==='remarks'){g.toast(`${t.dataset.lbl||no}: remark ${val?'saved':'cleared'}`);return}
       const box=t.closest('.fs-tags');if(box)box.innerHTML=tagCtl(no,t.dataset.lbl);
-      g.toast(`${t.dataset.lbl||no}: ${val?(MOVES[val]||val):'cleared'}`);if(!t.closest('#modal'))relist();return}
+      g.toast(`${t.dataset.lbl||no}: ${val?(MOVES[val]||val):'cleared'}`);if(t.closest('#modal'))return;if(ST.tab==='dead')rerender();else relist();return}
     if(t.dataset&&t.dataset.fsphoto){const f=t.files[0];if(!f)return;const no=t.dataset.fsphoto;await setPhoto(no,f);g.closeModal();rerender();return openDesign(no)}
     if(t.id==='fs-dcat'&&t.value==='__new'){const b=document.getElementById('fs-dnew');b.hidden=false;b.style.display='flex';document.getElementById('fs-dnewn').focus();return}
     if(t.id==='fs-dcat'){const b=document.getElementById('fs-dnew');if(b){b.hidden=true;b.style.display='none'}const no=t.dataset.no;if(t.value)await db.upsert(TB.dc,{design_no:no,category_id:t.value},'design_no');else await db.del(TB.dc,'design_no',no);
