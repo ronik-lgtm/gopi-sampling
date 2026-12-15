@@ -508,7 +508,7 @@ function vDead(){
   const sc=rows.length?`<div class="fs-scroll"><table class="fs-tbl fs-sc" style="width:100%"><thead><tr><th>Owner</th><th class="n">Open lots</th><th class="n">Rolls to clear now</th><th class="n">Rolls when marked</th><th class="n">Cleared</th><th>Progress</th><th class="n">No plan yet</th><th>Biggest lots</th></tr></thead><tbody>
    ${rows.map(r=>`<tr data-fs="downer:${esc(r.o||'__none')}" class="${ST.dOwn===(r.o||'__none')?'on':''}" style="cursor:pointer"><td><b>${r.o?esc(r.o):'<span style="color:#B3261E">No owner</span>'}</b></td>
     <td class="n">${r.open}${r.done?` <span class="sm mut">+${r.done} done</span>`:''}</td><td class="n"><b>${fmt(r.now)}</b></td><td class="n">${fmt(r.was)}</td><td class="n">${fmt(r.cl)}</td>
-    <td><div style="display:flex;align-items:center;gap:8px"><div style="width:90px;height:6px;border-radius:4px;background:var(--surface-2,#EEF0F3);overflow:hidden"><div style="width:${r.p}%;height:100%;background:#3FA34D"></div></div><span class="sm">${r.p}%</span></div></td>
+    <td><div style="display:flex;align-items:center;gap:8px"><div style="width:90px;height:6px;border-radius:4px;background:#DDE1E7;overflow:hidden"><div style="width:${r.p}%;height:100%;background:#3FA34D"></div></div><span class="sm">${r.p}%</span></div></td>
     <td class="n">${r.noPlan?`<span style="color:#B3261E">${r.noPlan}</span>`:'—'}</td>
     <td class="sm">${r.top.map(x=>`${esc(x.lbl)} <span class="mut">${fmt(x.now)} rolls${x.t.remarks?' · '+esc(x.t.remarks.slice(0,40)):''}</span>`).join('<br>')||'—'}</td></tr>`).join('')}
    <tr><td><b>Total</b></td><td class="n"><b>${tot.open}</b></td><td class="n"><b>${fmt(tot.now)}</b></td><td class="n">${fmt(tot.was)}</td><td class="n">${fmt(tot.cl)}</td><td class="sm">${tot.was?Math.round(tot.cl/tot.was*100):0}%</td><td class="n">${tot.noPlan||'—'}</td><td></td></tr></tbody></table></div>
@@ -525,6 +525,105 @@ function vDead(){
    <div class="panel" style="margin-top:14px"><h3 style="margin:0 0 10px">Owner scorecard</h3>${sc}</div>
    <div class="panel" style="margin-top:14px"><div class="row"><h3 style="margin:0">Dead lots${ST.dOwn?` · ${ST.dOwn==='__none'?'No owner':esc(ST.dOwn)}`:''}</h3><span class="sp"></span>${ST.dOwn?'<button class="btn ghost" data-fs="downer:">Show all owners</button>':''}</div>${lots}</div>`;
 }
+/* ---------------- dead stock PDF: pick owners, full list per owner ---------------- */
+function deadPdfModal(){
+  const g=G(),all=deadItems(),by=new Map();
+  all.forEach(x=>{const k=x.owner||'__none';if(!by.has(k))by.set(k,[]);by.get(k).push(x)});
+  if(!by.size)return g.toast('Nothing is marked as dead stock yet',true);
+  const keys=[...by.keys()].sort((a,b)=>(a==='__none')-(b==='__none')||by.get(b).reduce((s,x)=>s+x.now,0)-by.get(a).reduce((s,x)=>s+x.now,0));
+  const nm=k=>k==='__none'?'No owner':k,c=ST.cat&&catById(ST.cat);
+  g.modal('Dead stock PDF',`<p class="sm mut" style="margin:0">${c?`Category: <b>${esc(c.name)}</b> (change it on the page). `:''}Each owner you tick gets their full list of dead lots.</p>
+   <div><label>Owners</label><div class="row sm" style="gap:14px;margin-bottom:6px"><a href="javascript:void 0" id="dp-all">Select all</a><a href="javascript:void 0" id="dp-none">Clear</a></div>
+   <div style="display:grid;gap:6px">${keys.map(k=>{const L=by.get(k),open=L.filter(x=>x.now>0);return `<label class="sm" style="display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line,#e5e7eb);border-radius:10px;margin:0">
+     <input type="checkbox" name="own" value="${esc(k)}" style="width:auto" ${!ST.dOwn||ST.dOwn===k?'checked':''}><b style="${k==='__none'?'color:#B3261E':''}">${esc(nm(k))}</b><span class="sp"></span><span class="mut">${open.length} open lots · ${fmt(open.reduce((s,x)=>s+x.now,0))} rolls</span></label>`}).join('')}</div></div>
+   ${g.fld('title','Title on the PDF',`Dead stock clearance${c?' · '+c.name:''}`,'text','required')}
+   <label class="sm" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="photo" style="width:auto" checked> Photos of designs</label>
+   <label class="sm" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="done" style="width:auto"> Include lots already cleared (sold out)</label>
+   <label class="sm" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="page" style="width:auto" checked> Start each owner on a new page (easy to send each one their pages)</label>`,
+   {submit:'Create PDF',onSubmit:async()=>{
+     const f=document.getElementById('mform'),sel=[...f.querySelectorAll('[name=own]:checked')].map(i=>i.value);
+     if(!sel.length)throw new Error('Tick at least one owner');
+     const groups=sel.map(k=>({name:nm(k),L:by.get(k).filter(x=>f.done.checked||x.now>0).sort((a,b)=>b.now-a.now),all:by.get(k)}));
+     let doc;try{doc=await deadPdf({title:f.title.value.trim()||'Dead stock',groups,photo:f.photo.checked,page:f.page.checked,cat:c})}finally{g.busy(false)}
+     g.closeModal();showPdf(doc,`${g.CFG.COMPANY||'Stock'} - ${f.title.value.trim()||'Dead stock'} - ${g.today()}`);
+   }});
+  const box=document.getElementById('mform');
+  document.getElementById('dp-all').onclick=()=>box.querySelectorAll('[name=own]').forEach(i=>i.checked=true);
+  document.getElementById('dp-none').onclick=()=>box.querySelectorAll('[name=own]').forEach(i=>i.checked=false);
+}
+function lotDetail(x){const s=snap();
+  if(x.no){const d=s.designs.get(x.no);return d?[widthLabel(d,'all'),chadtiTxt(d)].filter(Boolean).join('  ·  '):'Sold out'}
+  const o=s.others.find(y=>okey(y)===x.key);return o?[o.factory,pannaOf(o)?'Panna '+pannaOf(o):'',o.chadti?'Chadti '+o.chadti:''].filter(Boolean).join('  ·  '):x.sub}
+async function deadPdf(o){
+  if(!window.jspdf)throw new Error('The PDF tool did not load. Check the internet and refresh the page.');
+  const {jsPDF}=window.jspdf,doc=new jsPDF({unit:'mm',format:'a4',compress:true}),g=G();
+  const W=210,H=297,M=12,BR=[162,0,19],INK=[31,31,31],GREY=[107,107,107],LINE=[226,226,229],PALE=[244,244,246],GREEN=[30,132,73],RED=[179,38,30],AMB=[178,106,0];
+  const company=g.CFG.COMPANY||'',asOn=FACS.map(f=>latest(f)&&`${f} ${g.fd(latest(f).report_date)}`).filter(Boolean).join(', ');
+  const imgs={};
+  if(o.photo){const nos=[...new Set(o.groups.flatMap(gp=>gp.L.map(x=>x.no)).filter(Boolean))];
+    for(let i=0;i<nos.length;i++){const u=photoOf(nos[i]);if(!u)continue;g.busy(true,`Preparing photos ${i+1} of ${nos.length}…`);try{imgs[nos[i]]=await loadImg(u)}catch(e){}}}
+  g.busy(true,'Building PDF…');
+  const thumb=(no,x,y,s)=>{const im=no&&imgs[no];if(!im){doc.setFillColor(...PALE);doc.rect(x,y,s,s,'F');return}
+    let w=im.w,h=im.h;if(w>h)w=h;else h=w;const cv=document.createElement('canvas');cv.width=cv.height=Math.min(200,w);
+    cv.getContext('2d').drawImage(im.el,(im.w-w)/2,(im.h-h)/2,w,h,0,0,cv.width,cv.height);doc.addImage(cv.toDataURL('image/jpeg',.82),'JPEG',x,y,s,s,undefined,'FAST')};
+  const header=()=>{doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(...BR);doc.text(company,M,12);
+    doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...GREY);doc.text(o.title,W-M,12,{align:'right'});doc.setDrawColor(...LINE);doc.setLineWidth(.3);doc.line(M,15,W-M,15)};
+  const sum=(L,k)=>L.reduce((a,x)=>a+x[k],0),pct=(c,w)=>w?Math.round(c/w*100):0;
+  // ---- page 1: summary
+  header();doc.setFont('helvetica','bold');doc.setFontSize(20);doc.setTextColor(...INK);doc.text(o.title,M,27);
+  doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...GREY);
+  doc.text(`Stock as on ${asOn}  ·  rolls, all grades, both factories${o.cat?'  ·  '+o.cat.name:''}  ·  made ${g.fd(g.today())}`,M,33);
+  const AL=o.groups.flatMap(gp=>gp.all),TN=sum(AL.filter(x=>x.now>0),'now'),TW=sum(AL,'was'),TC=sum(AL,'cleared');
+  const tiles=[['Rolls to clear',fmt(TN)],['Open lots',String(AL.filter(x=>x.now>0).length)],['Cleared since marked',`${fmt(TC)} (${pct(TC,TW)}%)`],['Lots with no plan',String(AL.filter(x=>x.now>0&&!(x.t.remarks||'').trim()).length)]];
+  const tw=(W-2*M-9)/4;tiles.forEach(([l,v],i)=>{const x=M+i*(tw+3);doc.setFillColor(...PALE);doc.roundedRect(x,39,tw,19,2,2,'F');
+    doc.setFontSize(7.5);doc.setTextColor(...GREY);doc.text(l.toUpperCase(),x+3,45);doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(...(i===3&&v!=='0'?RED:INK));doc.text(v,x+3,53.5);doc.setFont('helvetica','normal')});
+  // scorecard
+  let y=68;doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(...INK);doc.text('Owner scorecard',M,y);y+=4;
+  const SC=[['Owner',M+1,'l'],['Open lots',M+62,'r'],['To clear',M+86,'r'],['When marked',M+112,'r'],['Cleared',M+134,'r'],['Progress',M+140,'l'],['No plan',W-M-1,'r']];
+  doc.setFillColor(...PALE);doc.rect(M,y,W-2*M,7,'F');doc.setFontSize(7.5);doc.setTextColor(...GREY);SC.forEach(([h,x,a])=>doc.text(h.toUpperCase(),x,y+4.8,{align:a==='r'?'right':'left'}));y+=8;
+  o.groups.forEach(gp=>{const A=gp.all,op=A.filter(x=>x.now>0),n=sum(op,'now'),w=sum(A,'was'),c=sum(A,'cleared'),np=op.filter(x=>!(x.t.remarks||'').trim()).length;
+    doc.setFontSize(9.5);doc.setFont('helvetica','bold');doc.setTextColor(...(gp.name==='No owner'?RED:INK));doc.text(gp.name,M+1,y+5);doc.setFont('helvetica','normal');doc.setTextColor(...INK);
+    doc.text(String(op.length),M+62,y+5,{align:'right'});doc.setFont('helvetica','bold');doc.text(fmt(n),M+86,y+5,{align:'right'});doc.setFont('helvetica','normal');
+    doc.text(fmt(w),M+112,y+5,{align:'right'});doc.text(fmt(c),M+134,y+5,{align:'right'});
+    doc.setFillColor(...LINE);doc.roundedRect(M+140,y+2.6,26,2.6,1.3,1.3,'F');if(pct(c,w)){doc.setFillColor(...GREEN);doc.roundedRect(M+140,y+2.6,Math.max(2.6,26*pct(c,w)/100),2.6,1.3,1.3,'F')}
+    doc.setFontSize(8.5);doc.setTextColor(...GREY);doc.text(pct(c,w)+'%',M+168,y+5);doc.setFontSize(9.5);doc.setTextColor(...(np?RED:GREY));doc.text(np?String(np):'-',W-M-1,y+5,{align:'right'});
+    doc.setDrawColor(...LINE);doc.line(M,y+7.5,W-M,y+7.5);y+=7.5});
+  doc.setFontSize(8);doc.setTextColor(...GREY);
+  doc.text(doc.splitTextToSize('Cleared = rolls when the lot was marked dead minus rolls in the latest stock PDFs. No plan = open lots without a remark on how to clear them.',W-2*M),M,y+5);y+=12;
+  // ---- per owner lists
+  const PH=o.photo?16:0,cols={lot:M+(PH?PH+3:0)},RX={marked:W-M-71,now:W-M-57,days:W-M-46},REMX=W-M-43,REMW=43;
+  const lotW=RX.marked-14-cols.lot;
+  const colHead=()=>{doc.setFillColor(...PALE);doc.rect(M,y,W-2*M,7,'F');doc.setFont('helvetica','bold');doc.setFontSize(7.5);doc.setTextColor(...GREY);
+    if(PH)doc.text('PHOTO',M+1,y+4.8);doc.text('LOT · DETAILS',cols.lot,y+4.8);doc.text('MARKED',RX.marked,y+4.8,{align:'right'});doc.text('NOW',RX.now,y+4.8,{align:'right'});doc.text('DAYS',RX.days,y+4.8,{align:'right'});doc.text('REMARK / PLAN',REMX,y+4.8);y+=8};
+  const newPage=()=>{doc.addPage();header();y=21};
+  o.groups.forEach((gp,gi)=>{
+    if(o.page||y>H-60)newPage();else y+=4;
+    const A=gp.all,op=A.filter(x=>x.now>0),n=sum(op,'now'),w=sum(A,'was'),c=sum(A,'cleared');
+    doc.setFillColor(...(gp.name==='No owner'?RED:BR));doc.rect(M,y,2,12,'F');
+    doc.setFont('helvetica','bold');doc.setFontSize(15);doc.setTextColor(...INK);doc.text(gp.name,M+5,y+6);
+    doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...GREY);doc.text(`${op.length} open lots  ·  ${fmt(n)} rolls to clear  ·  ${fmt(c)} cleared (${pct(c,w)}%)${A.length>op.length?`  ·  ${A.length-op.length} sold out`:''}`,M+5,y+11.5);y+=16;
+    if(!gp.L.length){doc.setFontSize(9.5);doc.text('No open lots.',M,y+4);y+=8;return}
+    colHead();
+    gp.L.forEach(x=>{
+      doc.setFontSize(8.8);const rem=doc.splitTextToSize((x.t.remarks||'').trim()||'— no plan yet —',REMW),det=doc.splitTextToSize([catName(x.cat),lotDetail(x)].filter(Boolean).join('  ·  '),lotW);
+      const lines=Math.max(rem.length,det.length+1),rh=Math.max(PH?PH+2:8,lines*4.2+4);
+      if(y+rh>H-14){newPage();colHead()}
+      if(PH)thumb(x.no,M,y+1,PH);
+      doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(...INK);doc.text(doc.splitTextToSize(x.lbl,lotW)[0],cols.lot,y+5);
+      doc.setFont('helvetica','normal');doc.setFontSize(8.3);doc.setTextColor(...GREY);det.forEach((t,k)=>doc.text(t,cols.lot,y+9.3+k*4));
+      doc.setFontSize(9.5);doc.setTextColor(...INK);doc.text(fmt(x.was),RX.marked,y+5,{align:'right'});
+      doc.setFont('helvetica','bold');doc.setTextColor(...(x.now<=0?GREEN:INK));doc.text(x.now<=0?'Cleared':fmt(x.now),RX.now,y+5,{align:'right'});doc.setFont('helvetica','normal');
+      if(x.cleared&&x.now>0){doc.setFontSize(8);doc.setTextColor(...GREEN);doc.text('-'+fmt(x.cleared),RX.now,y+9.3,{align:'right'})}
+      doc.setFontSize(9.5);doc.setTextColor(...((x.days||0)>60?AMB:INK));doc.text(x.days==null?'-':String(x.days),RX.days,y+5,{align:'right'});
+      doc.setFontSize(8.8);doc.setTextColor(...((x.t.remarks||'').trim()?INK:RED));rem.forEach((t,k)=>doc.text(t,REMX,y+5+k*4.2));
+      doc.setDrawColor(...LINE);doc.line(M,y+rh,W-M,y+rh);y+=rh});
+  });
+  const pages=doc.getNumberOfPages();
+  for(let p=1;p<=pages;p++){doc.setPage(p);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...GREY);
+    doc.text([company,...((g.CFG.CATALOG||{}).CONTACT_LINES||[])].filter(Boolean).join('   ·   '),M,H-6);doc.text(`${p} / ${pages}`,W-M,H-6,{align:'right'})}
+  return doc;
+}
+
 function vUploads(){
   const L=ST.uploads.slice().sort(byDate),cur=new Set(FACS.map(f=>latest(f)&&latest(f).id));
   return `<div class="scroll" style="margin-top:12px;background:#fff"><table class="t"><tr><th>Stock as on</th><th>Factory</th><th>File</th><th class="n">Rows</th><th class="n">Rolls</th><th>Uploaded</th>${isAdmin()?'<th></th>':''}</tr>
@@ -772,16 +871,7 @@ async function pagePdf(){
     return await run({title:'Stock changes',sub:C.pairs.map(x=>`${x.f}: ${g.fd(x.a.report_date)} to ${g.fd(x.b.report_date)}`).join('  ·  '),photo:true,
       cols:[{h:'Design',w:1.4},{h:'Category',w:2},{h:'Before',w:1,a:'r'},{h:'Now',w:1,a:'r'},{h:'Change',w:1,a:'r'}],
       rows:[...sec('Sold out / delivered (now 0)',C.out),...sec('Reduced',C.down),...sec('New in stock',C.neu),...sec('Increased',C.up)]},'Stock changes')}
-  if(ST.tab==='dead'){const L=deadItems().filter(ownPass),by=new Map();
-    L.forEach(x=>{const k=x.owner||'No owner';if(!by.has(k))by.set(k,[]);by.get(k).push(x)});
-    const rows=[],sum=(X,k)=>X.reduce((a,x)=>a+x[k],0);
-    [...by.entries()].sort((a,b)=>(a[0]==='No owner')-(b[0]==='No owner')||sum(b[1],'now')-sum(a[1],'now')).forEach(([o,X])=>{
-      const now=sum(X,'now'),was=sum(X,'was');
-      rows.push({head:`${o} · ${X.filter(x=>x.now>0).length} open lots · ${fmt(now)} rolls to clear · ${was?Math.round((was-now)/was*100):0}% cleared`});
-      X.sort((a,b)=>b.now-a.now).forEach(x=>rows.push({no:x.no,cells:[{t:x.lbl,b:1},catName(x.cat),fmt(x.was),{t:x.now<=0?'Cleared':fmt(x.now),b:1},x.days??'-',x.t.remarks||'']}))});
-    const c=ST.cat&&catById(ST.cat);
-    return await run({title:`Dead stock${c?' · '+c.name:''}${ST.dOwn?' · '+(ST.dOwn==='__none'?'No owner':ST.dOwn):''}`,photo:true,
-      cols:[{h:'Lot',w:2},{h:'Category',w:1.2},{h:'Marked',w:.8,a:'r'},{h:'Now',w:.8,a:'r'},{h:'Days',w:.6,a:'r'},{h:'Remark',w:3.2}],rows},'Dead stock')}
+  if(ST.tab==='dead')return deadPdfModal();
   if(ST.tab==='uploads'){const L=ST.uploads.slice().sort(byDate);
     return await run({title:'Stock uploads',cols:[{h:'Stock as on',w:1.3},{h:'Factory',w:1},{h:'File',w:3.5},{h:'Rows',w:.8,a:'r'},{h:'Rolls',w:1,a:'r'}],
       rows:L.map(u=>({cells:[g.fd(u.report_date),u.factory,u.file_name||'',u.line_count??'-',{t:fmt(u.total_rolls),b:1}]}))},'Stock uploads')}
