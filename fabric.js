@@ -208,7 +208,8 @@ function tagPass(key){const t=tagOf(key),m=t.movement||'',o=t.owner||'';
 function tagCtl(no,lbl){
   if(ST.noTags)return '';const t=tagOf(no);
   if(!isAdmin())return (t.movement?`<span class="pill" style="--c:${t.movement==='dead'?'#C0392B':'#1E8449'}">${MOVES[t.movement]}</span> `:'')+(t.owner?`<span class="pill" style="--c:#5B4B8A">${esc(t.owner)}</span>`:'')+(t.movement==='dead'&&t.remarks?` <span class="sm" style="color:#991B1B">Remark: ${esc(t.remarks)}</span>`:'');
-  return `<select data-fstag="movement" data-no="${esc(no)}" data-lbl="${esc(lbl||no)}" class="fs-tag ${t.movement||'unset'}" aria-label="Running or dead stock"><option value="">Running / Dead?</option>${Object.entries(MOVES).map(([k,v])=>`<option value="${k}" ${t.movement===k?'selected':''}>${v}</option>`).join('')}</select>
+  const pills=`<span class="fs-pills">${t.movement?`<span class="fs-p ${t.movement}">${MOVES[t.movement]}</span>`:''}${t.owner?`<span class="fs-p set">${esc(t.owner)}</span>`:''}</span>`;
+  return pills+`<select data-fstag="movement" data-no="${esc(no)}" data-lbl="${esc(lbl||no)}" class="fs-tag ${t.movement||'unset'}" aria-label="Running or dead stock"><option value="">Running / Dead?</option>${Object.entries(MOVES).map(([k,v])=>`<option value="${k}" ${t.movement===k?'selected':''}>${v}</option>`).join('')}</select>
    <select data-fstag="owner" data-no="${esc(no)}" data-lbl="${esc(lbl||no)}" class="fs-tag ${t.owner?'set':'unset'}" aria-label="Owner"><option value="">Owner?</option>${OWNERS.map(o=>`<option ${t.owner===o?'selected':''}>${esc(o)}</option>`).join('')}${t.owner&&!OWNERS.includes(t.owner)?`<option selected>${esc(t.owner)}</option>`:''}</select>
    ${t.movement==='dead'?`<input data-fstag="remarks" data-no="${esc(no)}" data-lbl="${esc(lbl||no)}" class="fs-rem" value="${esc(t.remarks||'')}" placeholder="Remark: how to clear this stock…" aria-label="Remark for clearing">`:''}`;
 }
@@ -322,6 +323,22 @@ function injectCss(){
 .fs-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;background:var(--surface-2,#f1f5f9);white-space:nowrap}.fs-pill.ok{background:#DCFCE7;color:#166534}.fs-pill.bad{background:#FEE2E2;color:#991B1B}
 .fs-rem{flex:1 1 240px;min-width:200px;height:28px!important;min-height:0!important;padding:2px 8px!important;font-size:12px!important;border-radius:8px!important;border-color:#FCA5A5!important}
 .fs-sc tr.on td{background:var(--surface-2,#F2F4F7)}.fs-sc tbody tr:hover td{background:var(--hover,#F7F8FA)}.fs-scroll{overflow-x:auto}
+.fs-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.fs-head h1{margin:0}
+.fs-sum{display:flex;align-items:baseline;gap:6px 16px;flex-wrap:wrap;margin-top:10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card,#fff)}
+.fs-big{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+.fs-tabs{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto;margin-top:12px;scrollbar-width:none;width:max-content;max-width:100%}.fs-tabs::-webkit-scrollbar{display:none}.fs-tabs .chip{white-space:nowrap;flex:none}
+.fs-srch{display:flex;gap:8px;margin-top:12px}.fs-srch input{flex:1;min-width:0}
+.fs-badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:#A20013;color:#fff;font-size:11px;line-height:18px;text-align:center}
+.fs-act{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.fs-achip{border:1px solid var(--line);background:var(--surface-2,#F2F4F7);color:inherit;border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer}.fs-achip.ghost{background:none}
+.fs-fpanel{margin-top:8px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card,#fff)}
+.fs-pills{display:none;gap:5px}.fs-sm{display:none}.fs-p{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--surface-2,#F2F4F7)}
+.fs-p.dead{background:#FEE2E2;color:#991B1B}.fs-p.running{background:#DCFCE7;color:#166534}.fs-p.set{background:#EDE9FE;color:#4C1D95}.fs-p.unset{color:var(--mut)}
+@media(max-width:760px){
+ .fs-lg{display:none!important}.fs-sm{display:inline}.fs-head .btn{padding:8px 12px;min-height:0}.fs-head h1{font-size:22px}
+ .fs-row .fs-tags select,.fs-row .fs-tags input{display:none}.fs-row .fs-pills{display:flex}
+ .fs-fpanel .fs-bar select{flex:1 1 45%}
+ .fs-tierbar .chips{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}
+}
 .fs-tier{display:inline-block;min-width:18px;text-align:center;font-weight:700;font-size:11px;border-radius:5px;padding:0 4px;color:#fff;background:#64748b}.fs-tier.tA{background:#1E8449}.fs-tier.tB{background:#B26A00}.fs-tier.tC{background:#C0392B}
 .fs-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px}
 .fs-tag{width:auto!important;min-height:0!important;height:28px;padding:2px 24px 2px 8px!important;font-size:12px!important;border-radius:8px!important}
@@ -346,9 +363,10 @@ function view(){
   dl.forEach(d=>FACS.forEach(f=>tot[f]+=sumG(d.f[f],'all')));s.others.forEach(o=>tot[o.factory]+=o.rolls);
   const asOn=FACS.map(f=>{const u=latest(f);return `<div class="fs-kpi"><div class="l">${f}</div><div class="v">${fmt(tot[f])}</div><div class="s">${u?`rolls · as on ${G().fd(u.report_date)}`:'no upload yet'}</div></div>`}).join('');
   const fresh=dl.filter(d=>d.g.fresh>0).length;
-  const head=`<div class="row"><h1>Fabric stock</h1><span class="sp"></span>${ST.uploads.length&&!ST.missing?`<button class="btn" data-fs="pagepdf">Download PDF</button>`:''}${canEdit()?`<button class="btn" data-fs="bulkph">Bulk photos</button>`:''}${admin?`<button class="btn pri" data-fs="upload">Upload stock PDF</button>`:''}</div>
-  <div class="fs-top"><div class="fs-kpi"><div class="l">Total</div><div class="v">${fmt(tot.GK+tot.GKPL)}</div><div class="s">rolls · ${fresh} designs in fresh stock</div></div>${asOn}</div>
-  <div class="fs-bar"><div class="chips">${chip(ST.tab==='designs','tab:designs','Designs')}${chip(ST.tab==='cats','tab:cats','Categories')}${chip(ST.tab==='others','tab:others',`Without design no. · ${s.others.length}`)}${ST.noTags?'':chip(ST.tab==='dead','tab:dead','Dead stock')}${chip(ST.tab==='changes','tab:changes','Changes')}${chip(ST.tab==='uploads','tab:uploads','Uploads')}</div></div>`;
+  const dates=[...new Set(FACS.map(f=>latest(f)&&G().fd(latest(f).report_date)).filter(Boolean))].join(' / ');
+  const head=`<div class="fs-head"><h1>Fabric stock</h1><span class="sp"></span>${ST.uploads.length&&!ST.missing?`<button class="btn" data-fs="pagepdf" title="Download PDF of this page"><span class="fs-lg">Download </span>PDF</button>`:''}${canEdit()?`<button class="btn" data-fs="bulkph" title="Bulk photo upload"><span class="fs-lg">Bulk photos</span><span class="fs-sm">Photos</span></button>`:''}${admin?`<button class="btn pri" data-fs="upload" title="Upload stock PDF">Upload<span class="fs-lg"> stock PDF</span></button>`:''}</div>
+  ${ST.uploads.length?`<div class="fs-sum"><div><span class="fs-big">${fmt(tot.GK+tot.GKPL)}</span> rolls</div><div class="sm mut">GK <b>${fmt(tot.GK)}</b> · GKPL <b>${fmt(tot.GKPL)}</b> · ${fresh} designs in fresh stock${dates?' · as on '+dates:''}</div></div>`:''}
+  <div class="chips fs-tabs">${chip(ST.tab==='designs','tab:designs','Designs')}${ST.noTags?'':chip(ST.tab==='dead','tab:dead','Dead stock')}${chip(ST.tab==='cats','tab:cats','Categories')}${chip(ST.tab==='others','tab:others',`No design no. · ${s.others.length}`)}${chip(ST.tab==='changes','tab:changes','Changes')}${chip(ST.tab==='uploads','tab:uploads','Uploads')}</div>`;
   if(!ST.uploads.length)return head+`<div class="panel"><div class="empty">No stock yet.${admin?' Tap <b>Upload stock PDF</b> and choose the GK and GKPL “TOTAL STOCK” PDFs (you can pick both at once).':' Ronik will upload the stock PDFs.'}</div></div>`;
   const body=ST.tab==='dead'?vDead():ST.tab==='cats'?vCats():ST.tab==='others'?vOthers():ST.tab==='changes'?vChanges():ST.tab==='uploads'?vUploads():vDesigns();
   return head+body+selBar();
@@ -374,20 +392,26 @@ function tierBar(){
   const c=ST.cat&&catById(ST.cat),cut=tierCut(c);if(!cut)return '';
   const t=ST.tier;ST.tier='';const base=filtered();ST.tier=t;
   const n=k=>base.filter(d=>tierOf(d)===k).length,r=k=>fmt(base.filter(d=>tierOf(d)===k).reduce((a,d)=>a+tot(d),0));
-  return `<div class="fs-bar" style="margin-top:10px"><div class="chips">${chip(!ST.tier,'tier:',`All ${esc(c.name)} · ${base.length}`)}
-   ${chip(ST.tier==='A','tier:A',`${esc(c.name)} A · ${cut[0]}+ rolls · ${n('A')} design${n('A')===1?'':'s'}, ${r('A')}`)}
-   ${chip(ST.tier==='B','tier:B',`${esc(c.name)} B · ${cut[1]}–${cut[0]-1} · ${n('B')} design${n('B')===1?'':'s'}, ${r('B')}`)}
-   ${chip(ST.tier==='C','tier:C',`${esc(c.name)} C · under ${cut[1]} · ${n('C')} design${n('C')===1?'':'s'}, ${r('C')}`)}</div></div>`;
+  return `<div class="fs-bar fs-tierbar" style="margin-top:10px"><div class="chips">${chip(!ST.tier,'tier:',`All · ${base.length}`)}
+   ${chip(ST.tier==='A','tier:A',`A <span class="fs-lg">· ${cut[0]}+ rolls </span>· ${n('A')}`)}
+   ${chip(ST.tier==='B','tier:B',`B <span class="fs-lg">· ${cut[1]}–${cut[0]-1} </span>· ${n('B')}`)}
+   ${chip(ST.tier==='C','tier:C',`C <span class="fs-lg">· under ${cut[1]} </span>· ${n('C')}`)}</div><span class="sm mut fs-lg">${esc(c.name)} bands by rolls: A ${r('A')} · B ${r('B')} · C ${r('C')} rolls</span><div style="display:none"></div></div>`;
 }
 function vDesigns(){
   const cats=sortCats().filter(c=>[...snap().designs.values()].some(d=>d.cat&&d.cat.id===c.id));
-  return `<div class="fs-bar">
+  const c=ST.cat&&catById(ST.cat),act=[];
+  if(c)act.push(['cat',c.name]);if(ST.grade==='all')act.push(['grade','All grades']);if(ST.fac)act.push(['fac',ST.fac+' only']);
+  if(ST.mv)act.push(['mv',ST.mv==='none'?'Not marked':MOVES[ST.mv]]);if(ST.own)act.push(['own',ST.own==='__none'?'No owner':ST.own]);if(ST.sort==='no')act.push(['sort','By design no.']);
+  return `<div class="fs-srch"><input id="fsq" type="search" placeholder="Search design no., category, quality, remark…" value="${esc(ST.q)}" aria-label="Search">
+   <button class="btn ${ST.fopen?'pri':''}" data-fs="filters" aria-expanded="${!!ST.fopen}">Filters${act.length?` <span class="fs-badge">${act.length}</span>`:''}</button></div>
+  ${act.length&&!ST.fopen?`<div class="fs-act">${act.map(([k,l])=>`<button class="fs-achip" data-fs="clr:${k}" title="Remove">${esc(l)} ✕</button>`).join('')}${act.length>1?'<button class="fs-achip ghost" data-fs="clr:all">Clear all</button>':''}</div>`:''}
+  <div class="fs-fpanel" ${ST.fopen?'':'hidden'}><div class="fs-bar" style="margin-top:0">
    <div class="chips">${chip(ST.grade==='fresh','grade:fresh','Fresh')}${chip(ST.grade==='all','grade:all','All grades')}</div>
    <div class="chips">${chip(!ST.fac,'fac:','Both factories')}${chip(ST.fac==='GK','fac:GK','GK')}${chip(ST.fac==='GKPL','fac:GKPL','GKPL')}</div>
    <select id="fscat" aria-label="Category" style="width:auto"><option value="">All categories</option>${cats.map(c=>`<option value="${c.id}" ${ST.cat===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
    ${ST.noTags?'':tagFilters()}
    <select id="fssort" aria-label="Sort" style="width:auto"><option value="rolls" ${ST.sort==='rolls'?'selected':''}>Most rolls first</option><option value="no" ${ST.sort==='no'?'selected':''}>Design no.</option></select></div>
-  <div style="margin-top:10px"><input id="fsq" type="search" placeholder="Search design no., category or quality…" value="${esc(ST.q)}" aria-label="Search"></div>
+   <div style="margin-top:10px;display:flex;gap:8px"><span class="sp"></span>${act.length?'<button class="btn ghost" data-fs="clr:all">Clear all</button>':''}<button class="btn pri" data-fs="filters">Done</button></div></div>
   <div id="fslst">${designsBody()}</div>`;
 }
 function designsBody(){
@@ -941,6 +965,9 @@ document.addEventListener('click',async e=>{
   const g=G();
   try{
     if(a==='tab'){ST.tab=x;return rerender()}
+    if(a==='filters'){ST.fopen=!ST.fopen;return rerender()}
+    if(a==='clr'){const D={cat:['cat',''],grade:['grade','fresh'],fac:['fac',''],mv:['mv',''],own:['own',''],sort:['sort','rolls']};
+      (x==='all'?Object.values(D):[D[x]]).forEach(([k,v])=>ST[k]=v);ST.tier='';return rerender()}
     if(a==='grade'){ST.grade=x;return rerender()}
     if(a==='fac'){ST.fac=x;return rerender()}
     if(a==='tier'){ST.tier=x;return relist()}
