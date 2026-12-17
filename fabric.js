@@ -184,6 +184,14 @@ async function reload(){ST.loaded=false;if(!G().DEMO)await db.load();else{AL=new
 const catById=id=>ST.cats.find(c=>c.id===id);
 function catOfRaw(raw){const k=catKey(raw);return ST.cats.find(c=>(c.pdf_names||[]).includes(k))||null}
 const catName=c=>c?c.name:'—';
+// save a hand-set category (design no. or 'Q:' row key), update the page at once, and check the database really has it
+async function saveDcat(k,v){
+  if(v)await db.upsert(TB.dc,{design_no:k,category_id:v},'design_no');else await db.del(TB.dc,'design_no',k);
+  if(!G().DEMO){const i=ST.dcats.findIndex(x=>x.design_no===k);if(v){if(i>=0)ST.dcats[i]={design_no:k,category_id:v};else ST.dcats.push({design_no:k,category_id:v})}else if(i>=0)ST.dcats.splice(i,1);
+    const r=await G().sb.from(TB.dc).select('category_id').eq('design_no',k).maybeSingle();
+    if(r.error)throw new Error('Could not check the save: '+r.error.message);
+    if((r.data?r.data.category_id:'')!==(v||''))throw new Error('The database did not keep this change. Sign out and in again, then retry.')}
+}
 const dcatOf=no=>{const r=ST.dcats.find(x=>x.design_no===no);return r?catById(r.category_id):null};
 const sortCats=()=>ST.cats.slice().sort((a,b)=>(a.sort??999)-(b.sort??999)||a.name.localeCompare(b.name));
 
@@ -192,14 +200,17 @@ const tagOf=no=>ST.tags.find(t=>t.design_no===no)||{};
 async function setTag(no,patch){
   const cur=tagOf(no),row={design_no:no,movement:cur.movement||null,owner:cur.owner||null,...patch};
   if(cur.remarks!=null||'remarks' in patch)row.remarks=('remarks' in patch?patch.remarks:cur.remarks)||null;
-  if(!row.movement&&!row.owner&&!row.remarks){await db.del(TB.t,'design_no',no);return}
+  if(!row.movement&&!row.owner&&!row.remarks){await db.del(TB.t,'design_no',no);if(!G().DEMO){const i=ST.tags.findIndex(t=>t.design_no===no);if(i>=0)ST.tags.splice(i,1)}return}
   row.updated_at=new Date().toISOString();row.updated_by=(G().S.user&&G().S.user.email)||null;
   if(row.movement==='dead'&&cur.movement!=='dead'&&!ST.noMark){row.marked_at=row.updated_at;row.rolls_at_mark=rollsNow(no)}
   try{
     try{await db.upsert(TB.t,row,'design_no')}
     catch(e){if(!/rolls_at_mark|marked_at/i.test(e.message||''))throw e;ST.noMark=true;delete row.marked_at;delete row.rolls_at_mark;await db.upsert(TB.t,row,'design_no')}
   }catch(e){if(/remarks/i.test(e.message||''))throw new Error('Remarks need a one-time database update: run fabric_tags_remarks.sql in Supabase.');throw e}
-  if(!G().DEMO){const i=ST.tags.findIndex(t=>t.design_no===no);if(i>=0)ST.tags[i]={...ST.tags[i],...row};else ST.tags.push(row)}
+  if(!G().DEMO){const i=ST.tags.findIndex(t=>t.design_no===no);if(i>=0)ST.tags[i]={...ST.tags[i],...row};else ST.tags.push(row);
+    const r=await G().sb.from(TB.t).select('movement,owner').eq('design_no',no).maybeSingle();
+    if(r.error)throw new Error('Could not check the save: '+r.error.message);
+    if(!r.data||(r.data.movement||null)!==(row.movement||null)||(r.data.owner||null)!==(row.owner||null))throw new Error('The database did not keep this change. Sign out and in again, then retry.')}
 }
 // rows without a design no. are tagged by factory + PDF quality text + panna (stays the same across uploads)
 const okey=o=>`Q:${o.factory}|${QK(o.quality)}|${pannaOf(o)||''}`;
@@ -1034,8 +1045,9 @@ document.addEventListener('change',async e=>{
   try{
     if(t.id==='fscat'){ST.cat=t.value;ST.tier='';return rerender()}
     if(t.id==='fssort'){ST.sort=t.value;return rerender()}
-    if(t.dataset&&t.dataset.ocat){const k=t.dataset.ocat;if(t.value)await db.upsert(TB.dc,{design_no:k,category_id:t.value},'design_no');else await db.del(TB.dc,'design_no',k);
-      await reload();invalidate();rerender();g.toast('Category saved');return}
+    if(t.dataset&&t.dataset.ocat){const k=t.dataset.ocat,v=t.value;t.disabled=true;
+      try{await saveDcat(k,v)}finally{t.disabled=false}
+      invalidate();rerender();g.toast(v?`Category set: ${catName(catById(v))}`:'Category back to the PDF one');return}
     if(t.id==='fsmv'){ST.mv=t.value;return rerender()}
     if((t.id==='f-pmv'||t.id==='f-pband')&&PMV){const ti=document.querySelector('#mform [name=title]'),b=(document.getElementById('f-pband')||{}).value||'',m=(document.getElementById('f-pmv')||{}).value||'';
       const nt=PMV.titles[b+'|'+m];if(ti&&nt&&ti.value===PMV.last){ti.value=nt;PMV.last=nt}if(PMV.cnt)PMV.cnt();return}
@@ -1046,8 +1058,8 @@ document.addEventListener('change',async e=>{
       g.toast(`${t.dataset.lbl||no}: ${val?(MOVES[val]||val):'cleared'}`);if(t.closest('#modal'))return;if(ST.tab==='dead')rerender();else relist();return}
     if(t.dataset&&t.dataset.fsphoto){const f=t.files[0];if(!f)return;const no=t.dataset.fsphoto;await setPhoto(no,f);g.closeModal();rerender();return openDesign(no)}
     if(t.id==='fs-dcat'&&t.value==='__new'){const b=document.getElementById('fs-dnew');b.hidden=false;b.style.display='flex';document.getElementById('fs-dnewn').focus();return}
-    if(t.id==='fs-dcat'){const b=document.getElementById('fs-dnew');if(b){b.hidden=true;b.style.display='none'}const no=t.dataset.no;if(t.value)await db.upsert(TB.dc,{design_no:no,category_id:t.value},'design_no');else await db.del(TB.dc,'design_no',no);
-      await reload();rerender();g.toast('Category saved')}
+    if(t.id==='fs-dcat'){const b=document.getElementById('fs-dnew');if(b){b.hidden=true;b.style.display='none'}const no=t.dataset.no;
+      await saveDcat(no,t.value);invalidate();rerender();g.toast('Category saved')}
   }catch(err){g.toast(err.message||String(err),true)}
 });
 document.addEventListener('input',e=>{if(e.target.id==='fsq'&&onPage()){ST.q=e.target.value;relist()}});
