@@ -528,9 +528,9 @@ function rollsNow(key){const s=snap();
   const d=s.designs.get(key);return d?sumG(d.g,'all'):0}
 function itemInfo(key){const s=snap();
   if(String(key).startsWith('Q:')){const o=s.others.find(x=>okey(x)===key);
-    if(o)return {lbl:o.quality,sub:[o.factory,pannaOf(o)].filter(Boolean).join(' · '),cat:o.cat};
+    if(o)return {lbl:o.quality,sub:[o.factory,pannaOf(o),o.chadti?'Chadti '+o.chadti:''].filter(Boolean).join(' · '),cat:o.cat};
     const [f,q,pn]=key.slice(2).split('|');return {lbl:q,sub:[f,pn].filter(Boolean).join(' · '),cat:null}}
-  const d=s.designs.get(key);return {lbl:key,sub:d?widthLabel(d,'all'):'',cat:d?d.cat:null,no:key}}
+  const d=s.designs.get(key);return {lbl:key,sub:d?[widthLabel(d,'all'),chadtiTxt(d)].filter(Boolean).join(' · '):'',cat:d?d.cat:null,no:key}}
 const daysSince=t=>t?Math.max(0,Math.floor((Date.now()-new Date(t))/864e5)):null;
 const ownPass=x=>!ST.dOwn||(ST.dOwn==='__none'?!x.owner:x.owner===ST.dOwn);
 function deadItems(){
