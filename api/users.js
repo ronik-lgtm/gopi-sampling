@@ -21,7 +21,8 @@ async function roleOf(token) {
 }
 const admin = (path, opts = {}) => fetch(`${SUPABASE_URL}${path}`, {
   ...opts,
-  headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, 'Content-Type': 'application/json', ...(opts.headers || {}) }
+  // new-style secret keys (sb_secret_…) go only in apikey; old service_role keys (JWT) also as Bearer
+  headers: { apikey: SERVICE, ...(/^eyJ/.test(SERVICE) ? { Authorization: `Bearer ${SERVICE}` } : {}), 'Content-Type': 'application/json', ...(opts.headers || {}) }
 });
 const toEmail = (id) => { id = String(id || '').trim().toLowerCase(); return id.includes('@') ? id : `${id}@${DOMAIN}`; };
 
