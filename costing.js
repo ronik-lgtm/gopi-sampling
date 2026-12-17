@@ -8,7 +8,7 @@
 'use strict';
 
 /* ================= ENGINE (pure maths, no UI) ================= */
-const DEF={speed:1800,eff:85,days:26,machine:216,gauge:28,layout:'auto',target_mode:'month',discount:0};
+const DEF={speed:2000,eff:85,days:26,machine:216,gauge:28,layout:'auto',target_mode:'month',discount:0};
 const MACHINES=[216,294,324];
 const BARS=['L1','L2','L3','L4'];
 const N=v=>v===''||v==null||isNaN(Number(v))?null:Number(v);
@@ -338,7 +338,7 @@ function listBody(){
 function vRates(){
   if(CS.missing)return `<div class="row"><h1>Costing</h1></div>${setupPanel()}`;
   const ys=CS.yarns.slice().sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
-  return header('rates')+`<div class="row" style="margin-top:14px"><p class="mut sm" style="margin:0">Rates are ₹/kg ex-GST. Updating a rate keeps the old one in history. New costings pick up the latest rate automatically.</p><span class="sp"></span><button class="btn" data-cx="addyarn">+ Add yarn</button></div>
+  return header('rates')+`<div class="row" style="margin-top:14px"><p class="mut sm" style="margin:0">Rates are ₹/kg ex-GST. Updating a rate keeps the old one in history. Saving a new rate re-prices every costing that uses that yarn automatically.</p><span class="sp"></span><button class="btn" data-cx="addyarn">+ Add yarn</button></div>
   ${ys.length?`<div class="scroll" style="margin-top:12px;background:#fff"><table class="t"><thead><tr><th>Yarn</th><th class="n">Denier</th><th class="n">Current rate</th><th>Since</th><th class="n">Previous</th><th></th></tr></thead><tbody>
   ${ys.map(y=>{const rs_=ratesOf(y.id),c=rs_[0],p=rs_[1];const d=c&&p?Number(c.rate)-Number(p.rate):null;
     return `<tr><td><b>${esc(y.name)}</b></td><td class="n">${fv(y.denier)}</td><td class="n"><b>${c?rs(c.rate):'—'}</b></td><td class="sm">${c?G().fd(c.effective_on):'—'}</td><td class="n sm">${p?`${rs(p.rate)} <span style="color:${d>0?'var(--bad)':'var(--ok)'}">${d>0?'+':''}${d.toFixed(2)}</span>`:'—'}</td>
@@ -596,6 +596,7 @@ function vSheet(id){
   <div class="row" style="margin-top:6px"><h1>Design ${esc(s.design_no)}</h1>${s.name?`<span class="mut">${esc(s.name)}</span>`:''}</div>
   <p class="mut sm" style="margin:6px 0 0">${G().fd(s.costed_on)}${s.customer?' · '+esc(s.customer):''}${s.created_by?' · by '+esc(s.created_by):''}</p>
   ${CS.noFolders?'':`<div class="fpills" style="margin-top:8px;align-items:center">${foldersOf(s).map(f=>`<a class="pill" href="#cost-f-${f.id}" style="text-decoration:none">${esc(f.name)}</a>`).join('')}<button class="btn ghost" data-cx="sfold" data-id="${s.id}" style="padding:3px 10px;font-size:12px">${foldersOf(s).length?'Change folders':'+ Add to folder'}</button></div>`}
+  ${(s.inputs.reprice_log||[]).length?`<div class="sm mut" style="margin-top:8px">${s.inputs.reprice_log.slice(0,3).map(l=>`Auto re-priced ${G().fd(l.on)}: ${esc(l.yarn)} ${l.rate_from??'—'} → ${l.rate_to}, selling ${rs0(l.sell_from)} → <b>${rs0(l.sell_to)}</b>`).join('<br>')}</div>`:''}
   ${st.length?`<div class="chk warn" style="margin-top:12px"><i>!</i><span>This costing uses rates that differ from today's: ${st.map(b=>`${esc(b.yarn)} ${b.rate} → ${rateNow(b.yarn)}`).join(', ')}. <a href="#cost-rep-${s.id}">Re-price at today's rates</a></span></div>`:''}
   <div class="row" style="margin-top:14px"><a class="btn" href="#cost-edit-${s.id}">Edit</a><a class="btn" href="#cost-dup-${s.id}" title="Copy these inputs for a different design number">Copy for another design</a><a class="btn" href="#cost-rep-${s.id}">Re-price at today's rates</a><button class="btn pri" data-cx="pdf" data-id="${s.id}">Quote PDF</button><button class="btn ghost danger" data-cx="del" data-id="${s.id}">Delete</button></div>
   <div class="kpis">${tile('Selling ₹/kg',rs0(r.selling))}${r.discount?tile(`Quote (less ${r.discount}%)`,rs(r.quote)):''}${tile('RMC',rs0(r.rmc))}${tile('Conversion / kg',rs(r.conv))}${tile('Production / month',kgs(r.production))}${tile('Monthly conversion',lakh(r.monthly))}</div>
@@ -737,13 +738,44 @@ function yarnModal(y){
      G().toast(y?'Saved':'Yarn added');
    }});
 }
+// re-price every saved costing whose bars use this yarn (exact yarn-master name), at its current rate
+async function autoReprice(y){
+  const today=G().today(),c=curRate(y.id);if(!c||(c.effective_on||'')>today)return null;
+  const rate=Number(c.rate),out=[];
+  for(const s of CS.sheets.slice()){
+    let hit=false,was=null;
+    const bars=(s.inputs.bars||[]).map(b=>{const yy=yarnByName(b.yarn);if(yy&&yy.id===y.id&&N(b.rate)!==rate){hit=true;was=N(b.rate);return {...b,rate}}return b});
+    if(!hit)continue;
+    const inputs={...s.inputs,bars},r=calc(inputs);if(!r.ok)continue;
+    const old=s.result||{},res=slim(r);
+    inputs.reprice_log=[{on:today,yarn:y.name,rate_from:was,rate_to:rate,sell_from:old.selling,sell_to:res.selling},...(s.inputs.reprice_log||[])].slice(0,10);
+    await db.save('c',{id:s.id,inputs,result:res,updated_at:new Date().toISOString()});
+    out.push({s,from:old.selling,to:res.selling});
+  }
+  return out;
+}
+function repriceSummary(y,c,L){
+  const rows=L.slice().sort((a,b)=>Math.abs(b.to-b.from)-Math.abs(a.to-a.from));
+  G().modal(`Rate saved · ${y.name}`,`<p style="margin:0">New rate <b>${rs(c.rate)}</b>. ${L.length?`<b>${L.length}</b> costing${L.length>1?'s':''} using this yarn ${L.length>1?'were':'was'} re-priced automatically:`:'No saved costing uses this yarn.'}</p>
+   ${L.length?`<div class="scroll" style="max-height:50vh"><table class="t"><thead><tr><th>Design</th><th class="n">Selling before</th><th class="n">Now</th><th class="n">Change</th></tr></thead><tbody>
+   ${rows.map(x=>{const d=Math.round(x.to)-Math.round(x.from);return `<tr><td><a href="#cost-${x.s.id}" onclick="GK.closeModal()">${esc(x.s.design_no)}</a></td><td class="n">${rs0(x.from)}</td><td class="n"><b>${rs0(x.to)}</b></td><td class="n" style="color:${d>0?'#B3261E':d<0?'#1E8449':'inherit'}">${d>0?'+':''}${d}</td></tr>`}).join('')}</tbody></table></div>
+   <p class="sm mut" style="margin:0">Each costing keeps a note of this change. Rate lists and catalog PDFs made from now on use the new prices.</p>`:''}`,{});
+}
 function rateModal(y){
-  const fld=G().fld,c=curRate(y.id);
+  const fld=G().fld,c=curRate(y.id);let okBig=null;
   G().modal(`Update rate · ${y.name}`,`<p class="sm mut" style="margin:0">Current: ${c?rs(c.rate)+' since '+G().fd(c.effective_on):'none'}</p>
    ${fld('rate','New rate ₹/kg ex-GST','','number','step="any" required')}${fld('effective_on','Effective from',G().today(),'date','required')}`,
    {submit:'Save rate',onSubmit:async v=>{if(v.rate===''||isNaN(Number(v.rate)))throw new Error('Enter the rate');
-     await db.save('r',{yarn_id:y.id,rate:Number(v.rate),effective_on:v.effective_on||G().today()});
-     const n=CS.sheets.filter(s=>staleBars(s).length).length;G().toast(n?`Saved. ${n} costing${n>1?'s use':' uses'} older rates`:'Rate saved')}});
+     const nr=Number(v.rate);
+     // typo guard: a big jump changes many prices at once, so ask once more
+     if(c&&Number(c.rate)>0&&Math.abs(nr-Number(c.rate))/Number(c.rate)>0.2&&okBig!==nr){okBig=nr;const p=Math.round((nr-Number(c.rate))/Number(c.rate)*100);
+       throw new Error(`That is ${p>0?'+':''}${p}% vs ${rs(c.rate)}. All costings with this yarn will be re-priced. Tap Save rate again to confirm.`)}
+     await db.save('r',{yarn_id:y.id,rate:nr,effective_on:v.effective_on||G().today()});
+     const nc=curRate(y.id);
+     if((nc.effective_on||'')>G().today()){G().toast(`Saved. Costings will move to this rate from ${G().fd(nc.effective_on)}: re-save the rate then, or use Re-price`);return}
+     G().busy(true,'Re-pricing costings…');let L;try{L=await autoReprice(y)}finally{G().busy(false)}
+     const app=document.getElementById('app'),h=location.hash.slice(1);if(app&&h==='costing-rates')app.innerHTML=vRates();
+     repriceSummary(y,nc,L||[]);return false}});
 }
 function histModal(y){
   const L=ratesOf(y.id);
