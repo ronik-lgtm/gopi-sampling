@@ -834,12 +834,13 @@ function vMill(){
 }
 function vUsers(){
  if(S.role!=='admin')return '<p>Only admins can manage users.</p>';
- return `<h1>Users</h1><p class="mut">People listed here can sign in. Editors create programs, allocate design numbers and log mill movements; viewers can only see and share. Each person also needs a login under Supabase → Authentication → Users (anyone already using the yarn tracker already has one).</p>
- <div class="panel"><form id="uform" class="grid" style="align-items:end">${fld('email','Email','','email','required')}
+ const dom='@'+(CFG.LOGIN_DOMAIN||'gopiknitts.org'),show=e=>e.endsWith(dom)&&e!==S.email?e.slice(0,-dom.length):e;
+ return `<h1>Users</h1><p class="mut">Make a login with just a user ID and password. They sign in with that ID. Editors create programs and log mill movements; viewers can only see and share; Catalog &amp; costing sees only the design library, fabric stock, catalogs and costing.</p>
+ <div class="panel"><form id="uform" class="grid" style="align-items:end">${fld('email','User ID (or an email)','','text','required autocapitalize="none" autocomplete="off" placeholder="e.g. user1996"')}${fld('password','Password','','text','required autocomplete="new-password" minlength="6" placeholder="at least 6 characters"')}
  <div><label for="f-role">Role</label><select id="f-role" name="role"><option value="editor">Editor</option><option value="viewer">Viewer</option><option value="catalog">Catalog &amp; costing (library, fabric stock, catalogs, costing)</option><option value="admin">Admin</option></select></div>
  <div><button class="btn pri" type="submit" style="width:100%">Add user</button></div></form></div>
- <div class="panel"><div class="scroll"><table class="t"><tr><th>Email</th><th>Role</th><th></th></tr>
- ${S.users.map(u=>`<tr><td>${esc(u.email)}</td><td>${esc(u.role)}</td><td class="n">${u.email===S.email?'<span class="sm mut">you</span>':`<button class="btn ghost danger" data-del-user="${u.id}">Remove</button>`}</td></tr>`).join('')}</table></div></div>`;
+ <div class="panel"><div class="scroll"><table class="t"><tr><th>User</th><th>Role</th><th></th></tr>
+ ${S.users.map(u=>`<tr><td>${esc(show(u.email))}</td><td>${esc({admin:'Admin',editor:'Editor',viewer:'Viewer',catalog:'Catalog & costing'}[u.role]||u.role)}</td><td class="n">${u.email===S.email?'<span class="sm mut">you</span>':`<button class="btn ghost" data-pw-user="${esc(u.email)}">New password</button> <button class="btn ghost danger" data-del-user="${u.id}">Remove</button>`}</td></tr>`).join('')}</table></div></div>`;
 }
 
 /* ---------- program form ---------- */
@@ -1799,12 +1800,26 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='dq'){
  if(e.key==='Enter'&&e.target.id==='lk-no'){e.preventDefault();$('[data-da=linkp]')?.click()}});
 document.addEventListener('submit',async e=>{
  if(e.target.id!=='uform')return;e.preventDefault();
- const f=e.target,email=f.email.value.trim().toLowerCase();
- if(!/^\S+@\S+\.\S+$/.test(email))return toast('Enter a valid email',true);
- if(S.users.some(u=>u.email.toLowerCase()===email))return toast('Already added',true);
- try{await api.save('users',{email,role:f.role.value});toast('User added');route()}catch(err){toast(err.message,true)}
+ const f=e.target,id=f.email.value.trim(),email=loginEmail(id),pw=f.password.value;
+ if(!/^[A-Za-z0-9._@-]{3,60}$/.test(id))return toast('User ID: 3 to 60 letters or numbers (no spaces)',true);
+ if(pw.length<6)return toast('Password must be at least 6 characters',true);
+ if(S.users.some(u=>u.email.toLowerCase()===email))return toast('That user is already added. Use “New password” to change the password.',true);
+ const b=f.querySelector('[type=submit]');b.disabled=true;
+ try{if(DEMO){await api.save('users',{email,role:f.role.value})}else{await usersApi({action:'create',id,password:pw,role:f.role.value});await api.loadAll()}
+   toast(`Login ready: ${id} / ${pw}`);route()}catch(err){toast(err.message,true)}finally{b.disabled=false}
 });
 
+async function usersApi(body){
+ const {data:{session}}=await sb.auth.getSession();if(!session)throw new Error('Please sign in again.');
+ const r=await fetch('/api/users',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+session.access_token},body:JSON.stringify(body)});
+ let j={};try{j=await r.json()}catch(e){}
+ if(r.status===404&&!j.error)throw new Error('api/users.js is missing: upload it to the api folder on GitHub.');
+ if(!r.ok)throw new Error(j.error||('Error '+r.status));return j;
+}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-pw-user]');if(!t)return;const email=t.dataset.pwUser,dom='@'+(CFG.LOGIN_DOMAIN||'gopiknitts.org'),id=email.endsWith(dom)?email.slice(0,-dom.length):email;
+ modal(`New password · ${id}`,fld('password','New password','','text','required minlength="6" autocomplete="new-password"'),{submit:'Save password',onSubmit:async v=>{
+  if((v.password||'').length<6)throw new Error('At least 6 characters');if(DEMO)return toast('Demo: not saved');
+  await usersApi({action:'password',id:email,password:v.password});toast(`Password changed for ${id}`)}})});
 /* ---------- auth + boot ---------- */
 const loginEmail=v=>{v=String(v||'').trim().toLowerCase();return v.includes('@')?v:v+'@'+(CFG.LOGIN_DOMAIN||'gopiknitts.org')};
 function showLogin(msg){
