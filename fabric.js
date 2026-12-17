@@ -164,7 +164,7 @@ const db={
     return out;
   },
   async upsert(t,row,on){
-    if(G().DEMO){const L=ST[{[TB.dc]:'dcats',[TB.a]:'aliases',[TB.t]:'tags'}[t]],i=L.findIndex(x=>x[on]===row[on]);if(i>=0)L[i]={...L[i],...row};else L.push(row);lsSave();return}
+    if(G().DEMO){const L=ST[{[TB.dc]:'dcats',[TB.a]:'aliases',[TB.t]:'tags'}[t]];(Array.isArray(row)?row:[row]).forEach(r=>{const i=L.findIndex(x=>x[on]===r[on]);if(i>=0)L[i]={...L[i],...r};else L.push(r)});lsSave();return}
     const {error}=await G().sb.from(t).upsert(row,{onConflict:on});if(error)throw new Error(error.message);
   },
   async update(t,id,patch){
@@ -228,13 +228,25 @@ function snapshot(which){ // which: 'latest' | 'previous'
     d.g[gr]+=l.rolls;d.f[fac][gr]+=l.rolls;d.lines.push(L);const p=pannaOf(l);if(p)d.pannas.add(p);
     if(!d.w.has(p))d.w.set(p,{g:zero(),f:{GK:zero(),GKPL:zero()}});const wv=d.w.get(p);wv.g[gr]+=l.rolls;wv.f[fac][gr]+=l.rolls;
   });
-  dmap.forEach(d=>{ // design's category: your choice, else the PDF category holding most fresh rolls
-    const own=dcatOf(d.no);if(own){d.cat=own;return}
-    const w=new Map();d.lines.forEach(l=>{if(!l.rawCat)return;const k=l.rawCat.id;w.set(k,(w.get(k)||0)+(l.grade==='fresh'?1000:1)*Math.max(0,l.rolls))});
-    let best=null,bv=-1;w.forEach((v,k)=>{if(v>bv){bv=v;best=k}});d.cat=best?catById(best):null;
-  });
-  others.forEach(o=>{o.cat=o.rawCat});
+  // a design's category is only what you set: the category written in the stock PDF is ignored
+  dmap.forEach(d=>{d.cat=dcatOf(d.no)});
+  // rows without a design no.: the category you set for that row, else the PDF's (existing categories only)
+  others.forEach(o=>{o.cat=dcatOf(okey(o))||o.rawCat});
   return {ups,designs:dmap,others};
+}
+// Before 17 Dec 2026 (2 pm) a design without a category set by hand took the PDF's category.
+// Keep those as they were by saving them once as hand-set; designs that first appear in later uploads start with no category.
+const FREEZE_BEFORE=FC.CATEGORY_FREEZE||'2026-12-17T14:00:00+05:30';let FROZE=false;
+async function freezeOldCats(){
+  if(FROZE||!isAdmin()||ST.missing)return;FROZE=true;
+  const cut=new Date(FREEZE_BEFORE).getTime(),old=new Set(ST.uploads.filter(u=>u.created_at&&new Date(u.created_at).getTime()<cut).map(u=>u.id));
+  if(!old.size)return;
+  const has=new Set(ST.dcats.map(x=>x.design_no)),w=new Map();
+  ST.lines.forEach(l=>{if(!old.has(l.upload_id))return;const no=designOf(l.quality);if(!no||has.has(no))return;const c=catOfRaw(l.category);if(!c)return;
+    const gr=gradeOf(l.category,l.quality);if(!w.has(no))w.set(no,new Map());const m=w.get(no);m.set(c.id,(m.get(c.id)||0)+(gr==='fresh'?1000:1)*Math.max(0,l.rolls))});
+  const rows=[];w.forEach((m,no)=>{let best=null,bv=-1;m.forEach((v,k)=>{if(v>bv){bv=v;best=k}});if(best)rows.push({design_no:no,category_id:best})});
+  if(!rows.length)return;
+  try{for(let i=0;i<rows.length;i+=200)await db.upsert(TB.dc,rows.slice(i,i+200),'design_no');await reload();invalidate();G().toast(`Kept the categories of ${rows.length} designs as they were`)}catch(e){console.warn('category freeze',e)}
 }
 let SNAP=null;const snap=()=>SNAP||(SNAP=snapshot('latest'));
 const invalidate=()=>{SNAP=null};
@@ -331,7 +343,7 @@ function injectCss(){
 .fs-badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:#A20013;color:#fff;font-size:11px;line-height:18px;text-align:center}
 .fs-act{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.fs-achip{border:1px solid var(--line);background:var(--surface-2,#F2F4F7);color:inherit;border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer}.fs-achip.ghost{background:none}
 .fs-fpanel{margin-top:8px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card,#fff)}
-.fs-tagw{min-width:300px}.fs-mob{display:none}
+.fs-tagw{min-width:300px}.fs-mob{display:none}.fs-mobi{display:none}
 .fs-pills{display:none;gap:5px}.fs-sm{display:none}.fs-p{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--surface-2,#F2F4F7)}
 .fs-p.dead{background:#FEE2E2;color:#991B1B}.fs-p.running{background:#DCFCE7;color:#166534}.fs-p.set{background:#EDE9FE;color:#4C1D95}.fs-p.unset{color:var(--mut)}
 @media(max-width:760px){
@@ -343,7 +355,7 @@ function injectCss(){
  .fs-cards tr{display:grid!important;grid-template-columns:1fr auto;gap:6px 12px;padding:12px;border-bottom:1px solid var(--line)}
  .fs-cards td{display:block;padding:0!important;border:0!important;background:none!important}
  .fs-cards td.c-hide{display:none}.fs-cards td.c-main{grid-column:1;min-width:0;word-break:normal}.fs-cards td.c-big{grid-column:2;grid-row:1;text-align:right;font-size:17px}
- .fs-cards td.c-full{grid-column:1/-1}.fs-cards .fs-mob{display:block}.fs-tagw{min-width:0}
+ .fs-cards td.c-full{grid-column:1/-1}.fs-cards .fs-mob{display:block}.fs-cards .fs-mobi{display:flex;flex:1 1 100%}.fs-cards .fs-mobi select{max-width:none!important;flex:1}.fs-tagw{min-width:0}
  .fs-cards .fs-tags select{flex:1 1 40%}.fs-cards .fs-rem{flex:1 1 100%}
  .fs-cards~*,.scroll:has(.fs-cards){overflow:visible}
  .fs-tierbar .chips{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}
@@ -385,7 +397,7 @@ function filtered(){
   return [...s.designs.values()].filter(d=>{
     const n=ST.fac?sumG(d.f[ST.fac],ST.grade):sumG(d.g,ST.grade);
     if(Math.abs(n)<1e-9)return false;
-    if(ST.cat&&(!d.cat||d.cat.id!==ST.cat))return false;
+    if(ST.cat==='__none'?d.cat:ST.cat&&(!d.cat||d.cat.id!==ST.cat))return false;
     if(ST.tier&&tierOf(d)!==ST.tier)return false;
     if(ST.mv){const m=tagOf(d.no).movement||'';if(ST.mv==='none'?m:m!==ST.mv)return false}
     if(ST.own){const o=tagOf(d.no).owner||'';if(ST.own==='__none'?o:o!==ST.own)return false}
@@ -417,7 +429,7 @@ function vDesigns(){
   <div class="fs-fpanel" ${ST.fopen?'':'hidden'}><div class="fs-bar" style="margin-top:0">
    <div class="chips">${chip(ST.grade==='fresh','grade:fresh','Fresh')}${chip(ST.grade==='all','grade:all','All grades')}</div>
    <div class="chips">${chip(!ST.fac,'fac:','Both factories')}${chip(ST.fac==='GK','fac:GK','GK')}${chip(ST.fac==='GKPL','fac:GKPL','GKPL')}</div>
-   <select id="fscat" aria-label="Category" style="width:auto"><option value="">All categories</option>${cats.map(c=>`<option value="${c.id}" ${ST.cat===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
+   <select id="fscat" aria-label="Category" style="width:auto"><option value="">All categories</option>${cats.map(c=>`<option value="${c.id}" ${ST.cat===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}<option value="__none" ${ST.cat==='__none'?'selected':''}>No category</option></select>
    ${ST.noTags?'':tagFilters()}
    <select id="fssort" aria-label="Sort" style="width:auto"><option value="rolls" ${ST.sort==='rolls'?'selected':''}>Most rolls first</option><option value="no" ${ST.sort==='no'?'selected':''}>Design no.</option></select></div>
    <div style="margin-top:10px;display:flex;gap:8px"><span class="sp"></span>${act.length?'<button class="btn ghost" data-fs="clr:all">Clear all</button>':''}<button class="btn pri" data-fs="filters">Done</button></div></div>
@@ -445,9 +457,11 @@ function rowHTML(d){
     ${extra?`<div class="fs-sub">${extra}</div>`:''}${ST.noTags?'':`<div class="fs-tags">${tagCtl(d.no)}</div>`}</div>
    <div class="fs-n"><b>${fmt(tot(d))}</b><div class="sm mut">${split||'&nbsp;'}</div></div></div>`;
 }
+function ocatSel(o){const k=okey(o),own=dcatOf(k);
+  return `<select class="fs-tag ${own?'set':'unset'}" data-ocat="${esc(k)}" aria-label="Category" style="max-width:170px"><option value="">${own?'From PDF':'From PDF: '+esc(catName(o.rawCat))}</option>${sortCats().map(c=>`<option value="${c.id}" ${own&&own.id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`}
 function othersTable(L){
   return `<div class="scroll" style="margin-top:8px;background:#fff"><table class="t fs-cards"><tr><th>Quality (as in PDF)</th><th>Category</th><th>Factory</th><th>Panna</th><th>Chadti</th><th class="n">Rolls</th>${ST.noTags?'':'<th>Running / dead · owner</th>'}${isAdmin()?'<th></th>':''}</tr>
-  ${L.map(o=>`<tr><td class="c-main"><b class="fs-mobb">${esc(o.quality)}</b>${o.grade!=='fresh'?` <span class="pill" style="--c:#B26A00">${GRADES[o.grade]}</span>`:''}<div class="fs-mob sm mut">${[catName(o.cat),o.factory,pannaOf(o),o.chadti?'Chadti '+o.chadti:''].filter(Boolean).map(esc).join(' · ')}</div></td><td class="sm c-hide">${esc(catName(o.cat))}</td><td class="sm c-hide">${o.factory}</td><td class="sm c-hide">${esc(pannaOf(o)||'—')}</td><td class="sm c-hide">${esc(o.chadti||'')}</td><td class="n c-big"><b>${fmt(o.rolls)}</b><div class="fs-mob sm mut">rolls</div></td>${ST.noTags?'':`<td class="c-full"><div class="fs-tags fs-tagw" style="margin:0">${tagCtl(okey(o),o.quality)}</div></td>`}
+  ${L.map(o=>`<tr><td class="c-main"><b class="fs-mobb">${esc(o.quality)}</b>${o.grade!=='fresh'?` <span class="pill" style="--c:#B26A00">${GRADES[o.grade]}</span>`:''}<div class="fs-mob sm mut">${[catName(o.cat),o.factory,pannaOf(o),o.chadti?'Chadti '+o.chadti:''].filter(Boolean).map(esc).join(' · ')}</div></td><td class="sm c-hide">${isAdmin()?ocatSel(o):esc(catName(o.cat))}</td><td class="sm c-hide">${o.factory}</td><td class="sm c-hide">${esc(pannaOf(o)||'—')}</td><td class="sm c-hide">${esc(o.chadti||'')}</td><td class="n c-big"><b>${fmt(o.rolls)}</b><div class="fs-mob sm mut">rolls</div></td>${ST.noTags?'':`<td class="c-full"><div class="fs-tags fs-tagw" style="margin:0">${isAdmin()?`<span class="fs-mobi">${ocatSel(o)}</span>`:''}${tagCtl(okey(o),o.quality)}</div></td>`}
    ${isAdmin()?`<td class="c-full"><button class="btn" data-fs="alias:${esc(QK(o.quality))}">Link to design</button></td>`:''}</tr>`).join('')}</table></div>`;
 }
 function tagFilters(){return `<select id="fsmv" aria-label="Running or dead" style="width:auto"><option value="">Running + dead</option>${Object.entries(MOVES).map(([k,v])=>`<option value="${k}" ${ST.mv===k?'selected':''}>${v}</option>`).join('')}<option value="none" ${ST.mv==='none'?'selected':''}>Not marked</option></select>
@@ -665,7 +679,7 @@ function vUploads(){
 }
 function selBar(){
   if(!ST.sel.size)return '';
-  return `<div class="fs-sel"><b>${ST.sel.size} selected</b><span class="sp"></span><button class="btn ghost" data-fs="selclear">Clear</button><button class="btn" data-fs="pdf">Make stock PDF</button></div>`;
+  return `<div class="fs-sel"><b>${ST.sel.size} selected</b><span class="sp"></span><button class="btn ghost" data-fs="selclear">Clear</button>${isAdmin()?'<button class="btn" data-fs="bulkcat">Set category</button>':''}<button class="btn" data-fs="pdf">Make stock PDF</button></div>`;
 }
 
 /* ---------------- design detail ---------------- */
@@ -684,7 +698,7 @@ function openDesign(no){
    ${(()=>{const W=widthsOf(d,'all');return multiW(W)?`<div><label>By width (all grades)</label><div class="fs-grid"><div class="h">Width</div><div class="h">GK</div><div class="h">GKPL</div><div class="h">Total</div>
     ${W.map(x=>{const v=d.w.get(x.w);return `<div><b>${esc(x.w||'not given')}</b></div><div>${fmt(sumG(v.f.GK,'all'))}</div><div>${fmt(sumG(v.f.GKPL,'all'))}</div><div><b>${fmt(x.n)}</b></div>`}).join('')}</div></div>`:''})()}
    ${ST.noTags?'':`<div><label>Running / dead · owner (for clearance)</label><div class="fs-tags">${tagCtl(no)||'<span class="sm mut">Not marked</span>'}</div></div>`}
-   <div><label for="fs-dcat">Category</label>${adm?`<select id="fs-dcat" data-no="${esc(no)}"><option value="">Automatic (from the PDF) — ${esc(catName(own?null:d.cat))}</option>${sortCats().map(c=>`<option value="${c.id}" ${own&&own.id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}<option value="__new">+ New category…</option></select>
+   <div><label for="fs-dcat">Category</label>${adm?`<select id="fs-dcat" data-no="${esc(no)}"><option value="">No category</option>${sortCats().map(c=>`<option value="${c.id}" ${own&&own.id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}<option value="__new">+ New category…</option></select>
     <div id="fs-dnew" hidden style="display:none;gap:8px;margin-top:8px"><input id="fs-dnewn" placeholder="New category name, e.g. BUBBLES PREMIUM" style="flex:1"><button type="button" class="btn pri" data-fs="dnewcat:${esc(no)}">Create &amp; set</button></div>`:`<div>${esc(catName(d.cat))}</div>`}</div>
    <div><label>Rows in the PDFs</label><div class="scroll" style="background:#fff"><table class="t"><tr><th>Factory</th><th>PDF category</th><th>Quality</th><th>Panna</th><th>Chadti</th><th class="n">Rolls</th>${adm?'<th></th>':''}</tr>
     ${d.lines.map(l=>`<tr><td class="sm">${l.factory}</td><td class="sm">${esc(l.category)}</td><td class="sm">${esc(l.quality)}${l.grade!=='fresh'?` <span class="pill" style="--c:#B26A00">${GRADES[l.grade]}</span>`:''}${l.machine?`<div class="mut">M/c ${esc(l.machine)}${l.status?' · '+esc(l.status):''}</div>`:''}</td><td class="sm">${esc(pannaOf(l)||'—')}</td><td class="sm">${esc(l.chadti||'')}</td><td class="n">${fmt(l.rolls)}</td>
@@ -726,12 +740,7 @@ function uploadModal(){
      g.busy(true,'Saving stock…');
      try{
        for(const P of PEND){
-         // categories: new PDF names become categories (or join a category of the same name)
-         for(const raw of [...new Set(P.lines.map(l=>l.category))]){
-           if(catOfRaw(raw))continue;const k=catKey(raw),same=ST.cats.find(c=>QK(c.name)===k);
-           if(same){const pn=[...(same.pdf_names||[]),k];await db.update(TB.c,same.id,{pdf_names:pn});same.pdf_names=pn}
-           else{const [c]=await db.insert(TB.c,[{name:isX(raw)?'SECOND':(raw.trim()||'—'),pdf_names:[k]}]);if(!G().DEMO)ST.cats.push(c)}
-         }
+         // categories are not taken from the PDF any more (only set by hand)
          const [u]=await db.insert(TB.u,[{factory:P.factory,report_date:P.date,file_name:P.file,total_rolls:P.sum,pdf_total:P.pdfTotal,line_count:P.lines.length,uploaded_by:G().S.email}]);
          try{await db.insert(TB.l,P.lines.map(l=>({upload_id:u.id,factory:P.factory,...l})))}
          catch(e){await db.del(TB.u,'id',u.id).catch(()=>{});throw e}
@@ -994,6 +1003,12 @@ document.addEventListener('click',async e=>{
     if(a==='selall'){filtered().forEach(d=>x==='1'?ST.sel.add(d.no):ST.sel.delete(d.no));return relist()}
     if(a==='selclear'){ST.sel.clear();return rerender()}
     if(a==='pdf')return pdfModal([...ST.sel],'Ready stock');
+    if(a==='bulkcat'){const nos=[...ST.sel];
+      return g.modal(`Set category · ${nos.length} design${nos.length>1?'s':''}`,`<div><label for="f-bcat">Category</label><select id="f-bcat" name="cat"><option value="">— pick —</option>${sortCats().map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}<option value="__none">No category (clear)</option></select></div>
+        <p class="sm mut" style="margin:0">${nos.slice(0,30).map(esc).join(', ')}${nos.length>30?'…':''}</p>`,{submit:'Save',onSubmit:async v=>{
+        if(!v.cat)throw new Error('Pick a category');g.busy(true,'Saving…');
+        try{if(v.cat==='__none'){for(const no of nos)await db.del(TB.dc,'design_no',no)}else{for(let i=0;i<nos.length;i+=200)await db.upsert(TB.dc,nos.slice(i,i+200).map(no=>({design_no:no,category_id:v.cat})),'design_no')}
+          await reload();invalidate();ST.sel.clear()}finally{g.busy(false)}g.toast('Category saved')}})}
     if(a==='pagepdf')return pagePdf();
     if(a==='share'){if(PDFOUT)try{await navigator.share({files:[PDFOUT.file],title:PDFOUT.name})}catch(err){}return}
     if(!isAdmin())return;
@@ -1019,6 +1034,8 @@ document.addEventListener('change',async e=>{
   try{
     if(t.id==='fscat'){ST.cat=t.value;ST.tier='';return rerender()}
     if(t.id==='fssort'){ST.sort=t.value;return rerender()}
+    if(t.dataset&&t.dataset.ocat){const k=t.dataset.ocat;if(t.value)await db.upsert(TB.dc,{design_no:k,category_id:t.value},'design_no');else await db.del(TB.dc,'design_no',k);
+      await reload();invalidate();rerender();g.toast('Category saved');return}
     if(t.id==='fsmv'){ST.mv=t.value;return rerender()}
     if((t.id==='f-pmv'||t.id==='f-pband')&&PMV){const ti=document.querySelector('#mform [name=title]'),b=(document.getElementById('f-pband')||{}).value||'',m=(document.getElementById('f-pmv')||{}).value||'';
       const nt=PMV.titles[b+'|'+m];if(ti&&nt&&ti.value===PMV.last){ti.value=nt;PMV.last=nt}if(PMV.cnt)PMV.cnt();return}
@@ -1038,6 +1055,7 @@ document.addEventListener('input',e=>{if(e.target.id==='fsq'&&onPage()){ST.q=e.t
 async function route(h,app){
   injectCss();
   if(!ST.loaded){app.innerHTML='<p class="mut">Loading…</p>';try{await db.load()}catch(err){app.innerHTML=`<div class="panel">Could not load: ${esc(err.message||err)}</div>`;return}if(!onPage())return}
+  await freezeOldCats();if(!onPage())return;
   invalidate();app.innerHTML=view();
 }
 window.Fabric={route,reload:async()=>{ST.loaded=false}};
