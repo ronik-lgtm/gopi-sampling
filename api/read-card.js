@@ -76,7 +76,7 @@ module.exports = async (req, res) => {
     const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     if (!token) return res.status(401).json({ error: 'Please sign in again.' });
     const role = await roleOf(token);
-    if (role !== 'admin' && role !== 'editor') return res.status(403).json({ error: 'Only admins and editors can read cards with AI.' });
+    if (!['admin','editor','catalog'].includes(role)) return res.status(403).json({ error: 'Only admins and editors can read cards with AI.' });
 
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     const ok = (u) => typeof u === 'string' && u.startsWith(SUPABASE_URL + '/storage/');

@@ -54,7 +54,7 @@ module.exports = async (req, res) => {
     const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     if (!token) return res.status(401).json({ error: 'Please sign in again.' });
     const role = await roleOf(token);
-    if (role !== 'admin' && role !== 'editor') return res.status(403).json({ error: 'Only admins and editors can use auto-crop.' });
+    if (!['admin','editor','catalog'].includes(role)) return res.status(403).json({ error: 'Only admins and editors can use auto-crop.' });
 
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     const data = String(body.image || '').replace(/^data:image\/\w+;base64,/, '');
