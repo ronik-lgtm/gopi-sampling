@@ -427,6 +427,10 @@ html[data-theme=dark] .cropwrap{background:#000}
 .cp-opt input{width:20px;height:20px;flex:none;accent-color:var(--brand,#A20013)}.cp-opt.dis{opacity:.5;cursor:default}.cp-opt.fixed{cursor:default}
 .cp-box{width:20px;height:20px;flex:none;border-radius:4px;background:#9AA0A6;color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px}
 .cp-tbl input{width:100%;min-width:80px;padding:7px 8px}.cp-tbl input[data-cdet=comp]{min-width:150px}.cp-tbl td{vertical-align:middle}.cp-bulk{padding:10px 14px}
+.crp-ov{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:12px}
+.crp-card{background:var(--card);border-radius:14px;padding:14px;width:min(560px,100%);max-height:100%;overflow:auto}
+.crp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.crp-head .btn{padding:4px 10px}
+.crp-card .crop img{max-width:100%;max-height:58vh;display:block}
 </style>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -541,7 +545,7 @@ async function unlinkDesign(d){
 }
 let SLOT={},UPL=0;
 function slotHTML(key,label,url){return `<div class="slot"><div class="slot-img" id="slot-${key}">${url?`<img src="${esc(url)}" alt="${esc(label)}">`:`${esc(label)}<br>no photo yet`}</div><label class="btn">${url?'Replace':'Add'} ${esc(label.toLowerCase())}<input type="file" accept="image/*" hidden data-slotfile="${key}"></label></div>`}
-function bindSlots(root,onDone){root.querySelectorAll('[data-slotfile]').forEach(inp=>inp.onchange=async()=>{const f=inp.files[0];if(!f)return;const k=inp.dataset.slotfile;UPL++;toast('Uploading photo…');
+function bindSlots(root,onDone){root.querySelectorAll('[data-slotfile]').forEach(inp=>inp.onchange=async()=>{const f0=inp.files[0];if(!f0)return;const k=inp.dataset.slotfile;inp.value='';const f=await cropImage(f0,k==='swatch'?'Crop close-up photo':'Crop photo');if(!f)return;UPL++;toast('Uploading photo…');
  try{const url=k==='swatch'?await api.upload(f,1600,.82):await api.upload(f,2000);SLOT[k]=url;const box=document.getElementById('slot-'+k);if(box)box.innerHTML=`<img src="${esc(url)}" alt="">`;if(onDone)await onDone(k,url);toast('Photo saved')}catch(e){toast(e.message||'Upload failed',true)}finally{UPL--;inp.value=''}})}
 
 /* ---------- demo data ---------- */
@@ -1290,9 +1294,9 @@ function desCatPanel(d){
  const u=d.swatch_url;
  return `<div class="panel"><h3>For catalogs</h3><div class="catgrid">
  <div class="face" style="padding:0;border:0"><div class="big" id="slot-swatch" style="aspect-ratio:1/1">${u?`<img src="${esc(u)}" alt="Catalog photo of ${esc(d.design_no)}" data-zoom>`:'No catalog photo yet'}</div>
- ${E?`<label class="btn" style="justify-content:center">${u?'Replace':'Add'} close-up photo<input type="file" accept="image/*" hidden data-slotfile="swatch"></label>`:''}
+ ${E?`<div class="row" style="gap:8px;flex-wrap:nowrap"><label class="btn" style="justify-content:center;flex:1">${u?'Replace':'Add'} close-up photo<input type="file" accept="image/*" hidden data-slotfile="swatch"></label>${u?`<button class="btn" data-ca="recrop" data-k="swatch_url" data-id="${d.id}">Crop</button>`:''}</div>`:''}
  ${S.noSwatch2?'':`<p class="sm mut" style="margin:6px 0 0">Zoomed-out (sticker cut out)</p><div class="big" style="aspect-ratio:1/1">${d.swatch2_url?`<img src="${esc(d.swatch2_url)}" alt="Zoomed-out photo of ${esc(d.design_no)}" data-zoom>`:'No zoomed-out photo'}</div>
- ${E?`<label class="btn" style="justify-content:center">${d.swatch2_url?'Replace':'Add'} zoomed-out photo<input type="file" accept="image/*" hidden data-z2file="${d.id}"></label>${d.swatch2_url?`<button class="btn ghost danger" data-ca="z2del" data-id="${d.id}">Remove zoomed-out photo</button>`:''}`:''}`}</div>
+ ${E?`<div class="row" style="gap:8px;flex-wrap:nowrap"><label class="btn" style="justify-content:center;flex:1">${d.swatch2_url?'Replace':'Add'} zoomed-out photo<input type="file" accept="image/*" hidden data-z2file="${d.id}"></label>${d.swatch2_url?`<button class="btn" data-ca="recrop" data-k="swatch2_url" data-id="${d.id}">Crop</button>`:''}</div>${d.swatch2_url?`<button class="btn ghost danger" data-ca="z2del" data-id="${d.id}">Remove zoomed-out photo</button>`:''}`:''}`}</div>
  <div>${E?`<div class="grid"><div><label for="cg-gsm">GSM</label><input id="cg-gsm" type="number" inputmode="decimal" step="any" value="${esc(fnum(d.gsm))}"></div><div><label for="cg-wid">Width (${esc(WU())})</label><input id="cg-wid" type="number" inputmode="decimal" step="any" value="${esc(fnum(d.width))}"></div></div>
   <button class="btn pri" style="margin-top:12px" data-ca="dsave" data-id="${d.id}">Save GSM and width</button>`:`<p style="margin:0">${esc(specLine(d))}</p>`}
   <p class="sm mut" style="margin:12px 0 0">The close-up (required) and zoomed-out (optional) photos go in PDF catalogs, separate from the recipe card photos.${catReady(d)?'':' This design needs '+missing(d).join(', ')+' before it can go in a catalog.'}</p>
@@ -1391,6 +1395,37 @@ function cropPhoto(file){return new Promise(resolve=>{
   },
   onSubmit:async()=>{busy(true,'Cropping…');try{const blob=await cropBlob(url,st.box),close=await closeBlob(url,st.box);busy(false);closeModal();fin({blob,close,info:st.info})}catch(e){busy(false);toast(e.message||String(e),true)}return false}});
 })}
+/* ---------- crop any photo before it is saved (own overlay, works on top of open forms) ---------- */
+function imgToUrl(src){if(typeof src!=='string')return Promise.resolve(URL.createObjectURL(src));
+ if(src.startsWith('data:'))return Promise.resolve(src);
+ return fetch(src).then(r=>{if(!r.ok)throw new Error('The photo could not be loaded');return r.blob()}).then(b=>URL.createObjectURL(b))}
+function rotateUrl(url){return new Promise((ok,no)=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=im.naturalHeight;c.height=im.naturalWidth;const g=c.getContext('2d');
+ g.translate(c.width,0);g.rotate(Math.PI/2);g.drawImage(im,0,0);c.toBlob(b=>b?ok(URL.createObjectURL(b)):no(new Error('Could not rotate')),'image/jpeg',.95)};im.onerror=()=>no(new Error('Could not rotate'));im.src=url})}
+async function cropImage(src,title='Crop photo'){
+ let url;try{url=await imgToUrl(src)}catch(e){toast(e.message,true);return null}
+ return new Promise(resolve=>{
+  const st={box:{x:0,y:0,w:1,h:1}},ov=document.createElement('div');ov.className='crp-ov';
+  ov.innerHTML=`<div class="crp-card" role="dialog" aria-label="${esc(title)}"><div class="crp-head"><b>${esc(title)}</b><button type="button" class="btn ghost" data-k="x" aria-label="Cancel">✕</button></div>
+   <div class="cropwrap"><div class="crop"><img alt=""><div class="cbox"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div></div></div>
+   <p class="sm mut" style="margin:8px 0">Drag the white corners to crop. Drag inside the box to move it.</p>
+   <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-k="sq">Square</button><button type="button" class="btn" data-k="rot">↻ Rotate</button><button type="button" class="btn" data-k="full">Whole photo</button></div>
+   <div class="row" style="gap:8px;margin-top:12px"><button type="button" class="btn" data-k="x" style="flex:1">Cancel</button><button type="button" class="btn ok" data-k="ok" style="flex:2">Use this crop</button></div></div>`;
+  document.body.appendChild(ov);
+  const img=ov.querySelector('img'),cr=ov.querySelector('.crop'),cb=ov.querySelector('.cbox');
+  const redraw=()=>{const b=st.box;Object.assign(cb.style,{left:pc(b.x),top:pc(b.y),width:pc(b.w),height:pc(b.h)})};
+  const load=u=>{img.onload=()=>{redraw()};img.src=u};load(url);redraw();bindCrop(cr,st,redraw);
+  const fin=v=>{ov.remove();document.removeEventListener('keydown',kd);resolve(v);setTimeout(()=>URL.revokeObjectURL(url),3000)};
+  const kd=e=>{if(e.key==='Escape')fin(null)};document.addEventListener('keydown',kd);
+  ov.addEventListener('click',async e=>{const k=e.target.closest('[data-k]')?.dataset.k;if(e.target===ov)return fin(null);if(!k)return;
+   if(k==='x')return fin(null);
+   if(k==='full'){st.box={x:0,y:0,w:1,h:1};redraw()}
+   if(k==='sq'){const W=img.naturalWidth||1,H=img.naturalHeight||1,b=st.box,side=Math.min(b.w*W,b.h*H),cx=(b.x+b.w/2)*W,cy=(b.y+b.h/2)*H;
+    const w=side/W,h=side/H;st.box={w,h,x:Math.min(1-w,Math.max(0,cx/W-w/2)),y:Math.min(1-h,Math.max(0,cy/H-h/2))};redraw()}
+   if(k==='rot'){try{const nu=await rotateUrl(url);setTimeout(()=>URL.revokeObjectURL(url),3000);url=nu;const b=st.box;st.box={x:1-b.y-b.h,y:b.x,w:b.h,h:b.w};load(url)}catch(err){toast(err.message,true)}}
+   if(k==='ok'){const b=st.box;if(b.x<.002&&b.y<.002&&b.w>.996&&b.h>.996&&!ov.dataset.rot&&typeof src!=='string')return fin(src);
+    try{busy(true,'Cropping…');const blob=await cropBlob(url,b);busy(false);fin(blob)}catch(err){busy(false);toast(err.message||String(err),true)}}
+   if(k==='rot')ov.dataset.rot=1});
+ })}
 // fills empty fields from what the AI read on the sticker
 function stickerFill(info,ids){
  if(!info)return;const got=[];const put=(id,v,lab)=>{const el=$('#'+id);if(el&&v!=null&&v!==''&&!el.value.trim()){el.value=v;got.push(lab)}};
@@ -1428,7 +1463,7 @@ function vCatAdd(id){
 }
 function bindCatAdd(){
  const inp=$('#qa-photo');if(!inp)return;
- inp.onchange=()=>{const f=inp.files[0];if(!f)return;QA.file=f;if(QA.url)URL.revokeObjectURL(QA.url);QA.url=URL.createObjectURL(f);$('#qa-box').innerHTML=`<img src="${QA.url}" alt=""><span>Tap to change</span>`};
+ inp.onchange=async()=>{const f0=inp.files[0];inp.value='';if(!f0)return;const f=await cropImage(f0,'Crop close-up photo');if(!f)return;QA.file=f;if(QA.url)URL.revokeObjectURL(QA.url);QA.url=URL.createObjectURL(f);$('#qa-box').innerHTML=`<img src="${QA.url}" alt=""><span>Tap to change</span>`};
  const inp2=$('#qa-photo2');inp2.onchange=async()=>{const f=inp2.files[0];inp2.value='';if(!f)return;
   if(S.noSwatch2)return toast('Run swatch2.sql in Supabase first, then refresh.',true);
   const r=await cropPhoto(f);if(!r)return;QA.z=r;if(QA.zurl)URL.revokeObjectURL(QA.zurl);QA.zurl=URL.createObjectURL(r.blob);
@@ -1785,6 +1820,8 @@ async function makePdf(id){
 async function catAction(a,t){
  const id=t.dataset.id;
  try{
+  if(a==='recrop'){const d=des(id),k=t.dataset.k;if(!d||!d[k])return;const blob=await cropImage(d[k],k==='swatch_url'?'Crop close-up photo':'Crop zoomed-out photo');if(!blob)return;
+   busy(true,'Saving photo…');try{const url=await api.upload(blob,k==='swatch_url'?1600:1800,.85);await api.save('des',{id:d.id,[k]:url});busy(false);toast('Photo cropped and saved');route()}catch(e){busy(false);toast(friendly(e),true)}return}
   if(a==='z2del'){const r=await ask('Remove the zoomed-out photo?','<p style="margin:0">The close-up photo stays.</p>',[{k:'y',t:'Yes, remove',cls:'danger'},{k:'n',t:'No'}]);if(r!=='y')return;await api.save('des',{id,swatch2_url:null});toast('Removed');route();return}
   if(a==='new')return modal('Create new catalog',fld('cname','Catalog name','','text','required placeholder="e.g. November 2026 Collection" autocomplete="off"'),
    {submit:'Create',onSubmit:async v=>{const n=v.cname.trim();if(!n){toast('Please type a name.',true);return false}const r=await api.save('cat',{name:n});closeModal();location.hash='c-'+r.id;return false}});
