@@ -1295,7 +1295,7 @@ function desCatPanel(d){
  return `<div class="panel"><h3>For catalogs</h3><div class="catgrid">
  <div class="face" style="padding:0;border:0"><div class="big" id="slot-swatch" style="aspect-ratio:1/1">${u?`<img src="${esc(u)}" alt="Catalog photo of ${esc(d.design_no)}" data-zoom>`:'No catalog photo yet'}</div>
  ${E?`<div class="row" style="gap:8px;flex-wrap:nowrap"><label class="btn" style="justify-content:center;flex:1">${u?'Replace':'Add'} close-up photo<input type="file" accept="image/*" hidden data-slotfile="swatch"></label>${u?`<button class="btn" data-ca="recrop" data-k="swatch_url" data-id="${d.id}">Crop</button>`:''}</div>`:''}
- ${S.noSwatch2?'':`<p class="sm mut" style="margin:6px 0 0">Zoomed-out (sticker cut out)</p><div class="big" style="aspect-ratio:1/1">${d.swatch2_url?`<img src="${esc(d.swatch2_url)}" alt="Zoomed-out photo of ${esc(d.design_no)}" data-zoom>`:'No zoomed-out photo'}</div>
+ ${S.noSwatch2?'':`${E&&u&&d.swatch2_url?`<button class="btn ghost" style="width:100%;margin-top:8px" data-ca="swapph" data-id="${d.id}" title="Swap the close-up and zoomed-out photos">⇅ Swap photos</button>`:''}<p class="sm mut" style="margin:6px 0 0">Zoomed-out (sticker cut out)</p><div class="big" style="aspect-ratio:1/1">${d.swatch2_url?`<img src="${esc(d.swatch2_url)}" alt="Zoomed-out photo of ${esc(d.design_no)}" data-zoom>`:'No zoomed-out photo'}</div>
  ${E?`<div class="row" style="gap:8px;flex-wrap:nowrap"><label class="btn" style="justify-content:center;flex:1">${d.swatch2_url?'Replace':'Add'} zoomed-out photo<input type="file" accept="image/*" hidden data-z2file="${d.id}"></label>${d.swatch2_url?`<button class="btn" data-ca="recrop" data-k="swatch2_url" data-id="${d.id}">Crop</button>`:''}</div>${d.swatch2_url?`<button class="btn ghost danger" data-ca="z2del" data-id="${d.id}">Remove zoomed-out photo</button>`:''}`:''}`}</div>
  <div>${E?`<div class="grid"><div><label for="cg-gsm">GSM</label><input id="cg-gsm" type="number" inputmode="decimal" step="any" value="${esc(fnum(d.gsm))}"></div><div><label for="cg-wid">Width (${esc(WU())})</label><input id="cg-wid" type="number" inputmode="decimal" step="any" value="${esc(fnum(d.width))}"></div></div>
   <button class="btn pri" style="margin-top:12px" data-ca="dsave" data-id="${d.id}">Save GSM and width</button>`:`<p style="margin:0">${esc(specLine(d))}</p>`}
@@ -1820,6 +1820,8 @@ async function makePdf(id){
 async function catAction(a,t){
  const id=t.dataset.id;
  try{
+  if(a==='swapph'){const d=des(id);if(!d||!d.swatch_url||!d.swatch2_url)return;busy(true,'Swapping…');
+   try{await api.save('des',{id:d.id,swatch_url:d.swatch2_url,swatch2_url:d.swatch_url});busy(false);toast('Photos swapped');route()}catch(e){busy(false);toast(friendly(e),true)}return}
   if(a==='recrop'){const d=des(id),k=t.dataset.k;if(!d||!d[k])return;const blob=await cropImage(d[k],k==='swatch_url'?'Crop close-up photo':'Crop zoomed-out photo');if(!blob)return;
    busy(true,'Saving photo…');try{const url=await api.upload(blob,k==='swatch_url'?1600:1800,.85);await api.save('des',{id:d.id,[k]:url});busy(false);toast('Photo cropped and saved');route()}catch(e){busy(false);toast(friendly(e),true)}return}
   if(a==='z2del'){const r=await ask('Remove the zoomed-out photo?','<p style="margin:0">The close-up photo stays.</p>',[{k:'y',t:'Yes, remove',cls:'danger'},{k:'n',t:'No'}]);if(r!=='y')return;await api.save('des',{id,swatch2_url:null});toast('Removed');route();return}
