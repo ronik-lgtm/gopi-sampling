@@ -431,6 +431,9 @@ html[data-theme=dark] .cropwrap{background:#000}
 .crp-card{background:var(--card);border-radius:14px;padding:14px;width:min(560px,100%);max-height:100%;overflow:auto}
 .crp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.crp-head .btn{padding:4px 10px}
 .crp-card .crop img{max-width:100%;max-height:58vh;display:block}
+.drag{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;font-size:22px;line-height:1;color:var(--mut,#888);padding:10px 6px;flex:none;align-self:center}
+.drag:active{cursor:grabbing}.citem.dragging{box-shadow:0 10px 30px rgba(0,0,0,.25);opacity:.95}.citem.dragging *{pointer-events:none}
+.citem-ph{border:2px dashed var(--line,#ccc);border-radius:12px;margin-top:10px;background:transparent}
 </style>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -1323,7 +1326,8 @@ function vCatalog(id){
  ${(()=>{const one=its.filter(i=>i.d.swatch_url&&!i.d.swatch2_url);return E&&one.length&&!S.noSwatch2?`<div class="panel" style="margin-top:12px;padding:12px 14px"><b>${one.length} design${one.length===1?' has':'s have'} only one photo</b><p class="sm mut" style="margin:4px 0 8px">In the PDF these pages have no small square photo. Use the same photo in both spots, then crop either one from the design page.</p><button class="btn" data-ca="dupall" data-id="${id}">Use the same photo for ${one.length===1?'it':'all '+one.length}</button></div>`:''})()}
  ${bad.length?`<div class="panel" style="background:var(--warnbg);border-color:#F3D9A8;margin-top:0">${bad.length} design${bad.length>1?'s are':' is'} missing a photo, GSM or width and will be left out of the PDF. Tap the design to fix it.</div>`:''}
  ${its.length?'':'<div class="list"><div class="empty">This catalog is empty.<br>Tap “Add new design” to add the first one.</div></div>'}
- ${its.map((it,i)=>`<div class="citem"><a href="#d-${it.d.id}">${it.d.swatch_url?`<img src="${esc(it.d.swatch_url)}" alt="" loading="lazy">`:'<span class="ph">No photo</span>'}</a>
+ ${E&&its.length>1?'<p class="sm mut" style="margin:10px 0 4px">Drag ⠿ to reorder.</p>':''}
+ ${its.map((it,i)=>`<div class="citem" data-item="${it.id}">${E&&its.length>1?`<span class="drag" data-drag="${it.id}" title="Drag to move" aria-label="Drag to move">⠿</span>`:''}<a href="#d-${it.d.id}">${it.d.swatch_url?`<img src="${esc(it.d.swatch_url)}" alt="" loading="lazy">`:'<span class="ph">No photo</span>'}</a>
   <a class="info" href="#d-${it.d.id}" style="text-decoration:none;color:inherit"><b>${esc(it.d.design_no)}</b><span class="sm ${catReady(it.d)?'mut':'need'}" style="${catReady(it.d)?'':'color:var(--warn)'}">${catReady(it.d)?esc(specLine(it.d)):'Missing '+missing(it.d).join(', ')}</span></a>
   ${E?`<div class="ibtns"><button class="ibtn" data-ca="up" data-id="${it.id}" ${i===0?'disabled':''} aria-label="Move up">▲</button><button class="ibtn" data-ca="down" data-id="${it.id}" ${i===its.length-1?'disabled':''} aria-label="Move down">▼</button><button class="ibtn danger" data-ca="rm" data-id="${it.id}" aria-label="Remove from catalog">✕</button></div>`:''}</div>`).join('')}
  ${E?`<p style="text-align:center;margin-top:26px"><button class="btn ghost" data-ca="rename" data-id="${id}">Rename catalog</button> <button class="btn ghost danger" data-ca="delcat" data-id="${id}">Delete catalog</button></p>`:''}</div>`;
@@ -1396,6 +1400,27 @@ function cropPhoto(file){return new Promise(resolve=>{
   },
   onSubmit:async()=>{busy(true,'Cropping…');try{const blob=await cropBlob(url,st.box),close=await closeBlob(url,st.box);busy(false);closeModal();fin({blob,close,info:st.info})}catch(e){busy(false);toast(e.message||String(e),true)}return false}});
 })}
+/* ---------- drag to reorder catalogue items (mouse + touch) ---------- */
+document.addEventListener('pointerdown',e=>{
+ const h=e.target.closest('[data-drag]');if(!h||e.button>0)return;e.preventDefault();
+ const row=h.closest('.citem'),list=[...row.parentNode.querySelectorAll('.citem[data-item]')];if(list.length<2)return;
+ const r0=row.getBoundingClientRect(),y0=e.clientY,startScroll=window.scrollY;
+ const ph=document.createElement('div');ph.className='citem-ph';ph.style.height=r0.height+'px';row.after(ph);
+ const gh=row.cloneNode(true);gh.classList.add('dragging');Object.assign(gh.style,{position:'fixed',left:r0.left+'px',top:r0.top+'px',width:r0.width+'px',zIndex:9999,margin:0,pointerEvents:'none'});document.body.appendChild(gh);row.style.display='none';
+ let lastY=e.clientY,raf=0;
+ const place=()=>{const others=[...ph.parentNode.querySelectorAll('.citem[data-item]')].filter(x=>x!==row);
+  let before=null;for(const o of others){const b=o.getBoundingClientRect();if(lastY<b.top+b.height/2){before=o;break}}
+  if(before){if(ph.nextSibling!==before)before.before(ph)}else{const last=others[others.length-1];if(last&&last.nextSibling!==ph)last.after(ph)}};
+ const tick=()=>{raf=0;const ed=70,v=lastY<ed?-(ed-lastY)/4:lastY>innerHeight-ed?(lastY-(innerHeight-ed))/4:0;if(v){scrollBy(0,v);place();raf=requestAnimationFrame(tick)}};
+ const mv=ev=>{lastY=ev.clientY;gh.style.top=(r0.top+ev.clientY-y0)+'px';place();if(!raf)raf=requestAnimationFrame(tick)};
+ const up=async()=>{document.removeEventListener('pointermove',mv);document.removeEventListener('pointerup',up);document.removeEventListener('pointercancel',up);cancelAnimationFrame(raf);
+  gh.remove();ph.replaceWith(row);row.style.display='';
+  const ids=[...row.parentNode.querySelectorAll('.citem[data-item]')].map(x=>x.dataset.item),ch=[];
+  ids.forEach((id,k)=>{const o=S.citems.find(y=>y.id===id);if(o&&o.position!==k){o.position=k;ch.push({id,position:k})}});
+  if(!ch.length)return;route();
+  try{await Promise.all(ch.map(c=>api.save('citem',c)));toast('Order saved')}catch(err){toast(friendly(err),true)}};
+ document.addEventListener('pointermove',mv);document.addEventListener('pointerup',up);document.addEventListener('pointercancel',up);
+});
 /* ---------- crop any photo before it is saved (own overlay, works on top of open forms) ---------- */
 function imgToUrl(src){if(typeof src!=='string')return Promise.resolve(URL.createObjectURL(src));
  if(src.startsWith('data:'))return Promise.resolve(src);
