@@ -434,6 +434,8 @@ html[data-theme=dark] .cropwrap{background:#000}
 .drag{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;font-size:22px;line-height:1;color:var(--mut,#888);padding:10px 6px;flex:none;align-self:center}
 .drag:active{cursor:grabbing}.citem.dragging{box-shadow:0 10px 30px rgba(0,0,0,.25);opacity:.95}.citem.dragging *{pointer-events:none}
 .citem-ph{border:2px dashed var(--line,#ccc);border-radius:12px;margin-top:10px;background:transparent}
+.citem.hid>a img,.citem.hid>a .ph,.citem.hid .info b{opacity:.4}.hidtag{display:inline-block;margin-top:4px;font-size:12px;font-weight:600;color:#8a5a00;background:var(--warnbg,#FFF6E5);border-radius:6px;padding:2px 7px;width:fit-content}
+.ibtn.eye{color:var(--ink,#111)}.ibtn.eye.off{color:#b26b00;border-color:#F3D9A8;background:var(--warnbg,#FFF6E5)}.citem .info{display:flex;flex-direction:column}
 </style>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -1315,9 +1317,9 @@ function vCatalogs(){
 }
 function vCatalog(id){
  const c=cat(id);if(!c)return '<p>Catalog not found. <a href="#catalogs">All catalogs</a></p>';
- const its=catItems(id),E=canEdit(),bad=its.filter(i=>!catReady(i.d));
+ const its=catItems(id),E=canEdit(),bad=its.filter(i=>!i.hidden&&!catReady(i.d)),nh=its.filter(i=>i.hidden).length;
  return `<div class="narrow"><a class="back" href="#catalogs">‹ All catalogs</a>
- <h1>${esc(c.name)}</h1><p class="mut" style="margin:4px 0 0">${its.length} design${its.length===1?'':'s'} in this catalog</p>
+ <h1>${esc(c.name)}</h1><p class="mut" style="margin:4px 0 0">${its.length} design${its.length===1?'':'s'} in this catalog${nh?` · ${nh} hidden from PDFs`:''}</p>
  <div class="stack">
   ${E?`<a class="btn pri big" href="#cadd-${id}">Add new design (take photo)</a><a class="btn big" href="#cpick-${id}">Add from design library</a>`:''}
   <a class="btn ok big" href="#cpdf-${id}" ${its.length?'':'style="pointer-events:none;opacity:.45"'}>Make PDF</a>
@@ -1327,9 +1329,9 @@ function vCatalog(id){
  ${bad.length?`<div class="panel" style="background:var(--warnbg);border-color:#F3D9A8;margin-top:0">${bad.length} design${bad.length>1?'s are':' is'} missing a photo, GSM or width and will be left out of the PDF. Tap the design to fix it.</div>`:''}
  ${its.length?'':'<div class="list"><div class="empty">This catalog is empty.<br>Tap “Add new design” to add the first one.</div></div>'}
  ${E&&its.length>1?'<p class="sm mut" style="margin:10px 0 4px">Drag ⠿ to reorder.</p>':''}
- ${its.map((it,i)=>`<div class="citem" data-item="${it.id}">${E&&its.length>1?`<span class="drag" data-drag="${it.id}" title="Drag to move" aria-label="Drag to move">⠿</span>`:''}<a href="#d-${it.d.id}">${it.d.swatch_url?`<img src="${esc(it.d.swatch_url)}" alt="" loading="lazy">`:'<span class="ph">No photo</span>'}</a>
-  <a class="info" href="#d-${it.d.id}" style="text-decoration:none;color:inherit"><b>${esc(it.d.design_no)}</b><span class="sm ${catReady(it.d)?'mut':'need'}" style="${catReady(it.d)?'':'color:var(--warn)'}">${catReady(it.d)?esc(specLine(it.d)):'Missing '+missing(it.d).join(', ')}</span></a>
-  ${E?`<div class="ibtns"><button class="ibtn" data-ca="up" data-id="${it.id}" ${i===0?'disabled':''} aria-label="Move up">▲</button><button class="ibtn" data-ca="down" data-id="${it.id}" ${i===its.length-1?'disabled':''} aria-label="Move down">▼</button><button class="ibtn danger" data-ca="rm" data-id="${it.id}" aria-label="Remove from catalog">✕</button></div>`:''}</div>`).join('')}
+ ${its.map((it,i)=>`<div class="citem${it.hidden?' hid':''}" data-item="${it.id}">${E&&its.length>1?`<span class="drag" data-drag="${it.id}" title="Drag to move" aria-label="Drag to move">⠿</span>`:''}<a href="#d-${it.d.id}">${it.d.swatch_url?`<img src="${esc(it.d.swatch_url)}" alt="" loading="lazy">`:'<span class="ph">No photo</span>'}</a>
+  <a class="info" href="#d-${it.d.id}" style="text-decoration:none;color:inherit"><b>${esc(it.d.design_no)}</b><span class="sm ${catReady(it.d)?'mut':'need'}" style="${catReady(it.d)?'':'color:var(--warn)'}">${catReady(it.d)?esc(specLine(it.d)):'Missing '+missing(it.d).join(', ')}</span>${it.hidden?'<span class="hidtag">Hidden from PDFs</span>':''}</a>
+  ${E?`<div class="ibtns"><button class="ibtn eye${it.hidden?' off':''}" data-ca="hide" data-id="${it.id}" title="${it.hidden?'Show in PDFs':'Hide from PDFs'}" aria-label="${it.hidden?'Show in PDFs':'Hide from PDFs'}">${it.hidden?'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8M9.9 5.1A9.8 9.8 0 0112 5c5 0 9 4.5 10 7-.4 1-1.3 2.4-2.6 3.7M6.1 6.1C4 7.5 2.6 9.6 2 12c1 2.5 5 7 10 7 1.7 0 3.3-.5 4.6-1.3"/></svg>':'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>'}</button><button class="ibtn" data-ca="up" data-id="${it.id}" ${i===0?'disabled':''} aria-label="Move up">▲</button><button class="ibtn" data-ca="down" data-id="${it.id}" ${i===its.length-1?'disabled':''} aria-label="Move down">▼</button><button class="ibtn danger" data-ca="rm" data-id="${it.id}" aria-label="Remove from catalog">✕</button></div>`:''}</div>`).join('')}
  ${E?`<p style="text-align:center;margin-top:26px"><button class="btn ghost" data-ca="rename" data-id="${id}">Rename catalog</button> <button class="btn ghost danger" data-ca="delcat" data-id="${id}">Delete catalog</button></p>`:''}</div>`;
 }
 /* ---------- zoomed-out photo: auto-crop the sticker out ---------- */
@@ -1570,7 +1572,7 @@ const itemRate=(i,k)=>i[k]!=null?+i[k]:null;
 function greigeOf(cid,i){const v=itemRate(i,'greige_rate');if(v!=null)return v;const t=catRates(cid);if(i.d.id in t&&t[i.d.id]!=null)return +t[i.d.id];const c=S.costRates&&S.costRates[String(i.d.design_no).trim().toLowerCase()];return c??null}
 function vCatPdf(id){
  const c=cat(id);if(!c)return '<p>Catalog not found.</p>';
- const its=catItems(id),ok=its.filter(i=>catReady(i.d)),o=catOpts(id),pr=presetOf(o),E=canEdit();
+ const its=catItems(id).filter(i=>!i.hidden),hid=catItems(id).length-its.length,ok=its.filter(i=>catReady(i.d)),o=catOpts(id),pr=presetOf(o),E=canEdit();
  const cols=[o.mk&&'mk',o.comp&&'comp',o.greige&&'greige',o.fin&&'fin',o.fin&&o.fmtr&&'fmtr'].filter(Boolean);
  const head={mk:'m/kg',comp:'Composition',greige:'Greige Rs/kg',fin:'Finish Rs/kg',fmtr:'Rs/mtr'};
  const cell=(k,i)=>{const d=i.d,mk=mtrKg(d);
@@ -1581,7 +1583,7 @@ function vCatPdf(id){
   if(k==='fmtr'){const v=itemRate(i,'finish_rate');return `<td class="n" data-fm="${i.id}"><b>${v!=null&&mk?f2(v/mk):'—'}</b></td>`}};
  const bulk=cols.filter(k=>k==='comp'||k==='greige'||k==='fin');
  return `<div class="narrow"><a class="back" href="#c-${id}">‹ Back to ${esc(c.name)}</a>
- <h1>Make PDF</h1><p class="mut" style="margin:4px 0 0">${ok.length} design${ok.length===1?'':'s'}${its.length>ok.length?` · ${its.length-ok.length} left out (missing photo, GSM or width)`:''}</p>
+ <h1>Make PDF</h1><p class="mut" style="margin:4px 0 0">${ok.length} design${ok.length===1?'':'s'}${its.length>ok.length?` · ${its.length-ok.length} left out (missing photo, GSM or width)`:''}${hid?` · ${hid} hidden`:''}</p>
  <h2 style="margin-top:20px">1 · Layout</h2>
  <label class="choice on" data-lay="one"><input type="radio" name="lay" checked><span class="mini one"><div></div><div></div></span><span><b>1 design per page</b><br><span class="mut">Big photo, best for showing texture</span></span></label>
  <label class="choice" data-lay="four"><input type="radio" name="lay"><span class="mini four"><div></div><div></div><div></div><div></div></span><span><b>4 designs per page</b><br><span class="mut">Fewer pages, quick overview</span></span></label>
@@ -1623,7 +1625,7 @@ document.addEventListener('click',async e=>{
  const p=e.target.closest('[data-cpre]');if(p){const cid=p.dataset.cid;await setCatOpts(cid,{...PRESETS[p.dataset.cpre]});$('#app').innerHTML=vCatPdf(cid);loadCostRates(cid);return}
  const a=e.target.closest('[data-capply]');if(!a)return;const k=a.dataset.capply,cid=a.dataset.cid,src=document.querySelector(`[data-cbulk="${k}"][data-cid="${cid}"]`),v=(src&&src.value||'').trim();
  if(!v)return toast('Type a value first',true);
- const its=catItems(cid).filter(i=>catReady(i.d));busy(true,'Saving…');
+ const its=catItems(cid).filter(i=>!i.hidden&&catReady(i.d));busy(true,'Saving…');
  try{for(const i of its)await saveDet(k,k==='comp'?i.d.id:i.id,v);busy(false);toast(`Applied to ${its.length} designs`);$('#app').innerHTML=vCatPdf(cid);loadCostRates(cid)}
  catch(err){busy(false);toast(/composition|greige_rate|finish_rate/i.test(err.message||'')?'Run catalog_details.sql in Supabase once, then try again.':friendly(err),true)}});
 async function loadImg(url){
@@ -1750,7 +1752,7 @@ async function buildPdf(c,items,layout,rates){
 let PDF=null;
 /* ---------- sample tags: 2" x 1" stickers on A4, staple zones left and right ---------- */
 function tagsModal(id){
- const c=cat(id),its=catItems(id),miss=its.filter(i=>!(+i.d.gsm>0)||!(+i.d.width>0)).length;
+ const c=cat(id),its=catItems(id).filter(i=>!i.hidden),miss=its.filter(i=>!(+i.d.gsm>0)||!(+i.d.width>0)).length;
  modal('Sample tags',`<p style="margin:0">${its.length} design${its.length===1?'':'s'} · 3" × 1.5" tags · 12 per A4 page, in catalog order.</p>
   ${miss?`<div class="panel" style="background:var(--warnbg);border-color:#F3D9A8;margin:10px 0 0">${miss} design${miss>1?'s have':' has'} no GSM or width yet; that part of the tag is left blank.</div>`:''}
   ${fld('copies','Tags per design','1','number','min="1" max="54" step="1" inputmode="numeric" required')}
@@ -1824,7 +1826,7 @@ function showPdf(id,c,doc,base,what){
 }
 async function makePdf(id){
  if(!window.jspdf){toast('The PDF tool did not load. Check the internet and refresh the page.',true);return}
- const c=cat(id),its=catItems(id).filter(i=>catReady(i.d)),lay=document.querySelector('.choice.on')?.dataset.lay||'one';
+ const c=cat(id),its=catItems(id).filter(i=>!i.hidden&&catReady(i.d)),lay=document.querySelector('.choice.on')?.dataset.lay||'one';
  const o=catOpts(id),val=(k,ref)=>{const inp=document.querySelector(`[data-cdet="${k}"][data-${k==='comp'?'did':'iid'}="${ref}"]`);return inp?inp.value.trim():null};
  const rates={o,g:{},f:{},c:{}};its.forEach(i=>{
   if(o.greige){const v=val('greige_rate',i.id)??greigeOf(id,i);if(v!==''&&v!=null&&isFinite(+v))rates.g[i.d.id]=+v}
@@ -1859,6 +1861,8 @@ async function catAction(a,t){
    {submit:'Create',onSubmit:async v=>{const n=v.cname.trim();if(!n){toast('Please type a name.',true);return false}const r=await api.save('cat',{name:n});closeModal();location.hash='c-'+r.id;return false}});
   if(a==='rename'){const c=cat(id);return modal('Rename catalog',fld('cname','Catalog name',c.name,'text','required autocomplete="off"'),{submit:'Save',onSubmit:async v=>{const n=v.cname.trim();if(!n){toast('Please type a name.',true);return false}await api.save('cat',{id,name:n});toast('Renamed')}})}
   if(a==='delcat'){const c=cat(id);const r=await ask(`Delete “${c.name}”?`,'<p style="margin:0">The designs inside it will <b>not</b> be deleted. They stay in the design library.</p>',[{k:'y',t:'Yes, delete catalog',cls:'danger'},{k:'n',t:'No, keep it'}]);if(r!=='y')return;await api.remove('cat',id);toast('Catalog deleted');location.hash='catalogs';return}
+  if(a==='hide'){const it=S.citems.find(x=>x.id===id);if(!it)return;const v=!it.hidden;it.hidden=v;route();
+   try{await api.save('citem',{id,hidden:v});toast(v?'Hidden from PDFs':'Shown in PDFs again')}catch(e){it.hidden=!v;route();toast(/hidden/i.test(e.message||'')?'Run catalog_hide.sql in Supabase once, then try again.':friendly(e),true)}return}
   if(a==='up'||a==='down'){const it=S.citems.find(x=>x.id===id),its=catItems(it.catalog_id),i=its.findIndex(x=>x.id===id),j=i+(a==='up'?-1:1);if(j<0||j>=its.length)return;
    [its[i],its[j]]=[its[j],its[i]];const ch=[];its.forEach((x,k)=>{const o=S.citems.find(y=>y.id===x.id);if(o.position!==k){o.position=k;ch.push({id:x.id,position:k})}});route();
    await Promise.all(ch.map(c=>api.save('citem',c)));return}
