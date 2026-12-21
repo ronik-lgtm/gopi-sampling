@@ -45,7 +45,8 @@ function autoNo(q){
 }
 let AL=new Map();
 const designOf=q=>{const k=QK(q);if(AL.has(k)){const a=AL.get(k);return a?normNo(a):null}return autoNo(q)};
-const isX=raw=>/×/.test(String(raw||''))&&!QK(raw); // GK's "×××" category = second rolls
+// "×××" (or "xxxx") as the category = second rolls; GKPL writes a date in front of it ("15/12/2026 ××××")
+const isX=raw=>{const r=String(raw||'');return (/×/.test(r)&&!QK(r))||/×{2,}/.test(r)||/(^|[^A-Z])X{3,}([^A-Z]|$)/i.test(r)};
 const catKey=raw=>isX(raw)?'SECOND':QK(raw);
 function gradeOf(cat,q){
   const c=QK(cat),s=QK(q);
