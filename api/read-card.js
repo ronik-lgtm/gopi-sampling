@@ -1,4 +1,4 @@
-// Sampling Desk – reads a recipe card photo with Claude and returns the recipe as JSON.
+// Product Desk – reads a recipe card photo with Claude and returns the recipe as JSON.
 // Runs on Vercel (server side). The API key lives only in Vercel → Settings → Environment Variables:
 //   ANTHROPIC_API_KEY   (required)
 //   CLAUDE_MODEL        (optional, default below)
@@ -28,13 +28,38 @@ Vocabulary on these cards:
 - Chadti / quality = metres per kg. Gauge written as E28, 28G etc. Beam / beams = number of section beams.
 - Notes may be in Gujarati, Hindi or English. Put the original in "notes" and an English translation in "notes_en".
 
-Return ONLY a JSON object, no other text, in exactly this shape:
+Give your answer by calling the save_recipe tool, with fields in this shape:
 {"design_no": string|null, "quality": string|null, "cpc": number|null, "gsm": number|null, "onmc": number|null, "roll": number|null, "chadti": number|null, "machine": string|null, "gauge": number|null,
  "bars": [{"bar": string, "yarn": string|null, "denier": number|null, "tar": number|null, "tension": number|null, "threading": string|null, "disc": string|null, "beams": number|null}],
  "notes": string|null, "notes_en": string|null, "doubts": [string]}
 
 In "doubts", list every value you could not read with confidence, as short sentences naming the field (e.g. "L2 tension could be 1300 or 1800").
 ${expected ? `The design number expected for this card is "${expected}". If the card shows a different number, add a doubt saying so.` : ''}`;
+
+const S_ = { type: ['string', 'null'] }, N_ = { type: ['number', 'null'] };
+const TOOL = {
+  name: 'save_recipe',
+  description: 'Save the recipe read from the card.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      design_no: S_, quality: S_, cpc: N_, gsm: N_, onmc: N_, roll: N_, chadti: N_, machine: S_, gauge: N_,
+      bars: { type: 'array', items: { type: 'object', properties: {
+        bar: { type: 'string' }, yarn: S_, denier: N_, tar: N_, tension: N_, threading: S_, disc: S_, beams: N_ }, required: ['bar'] } },
+      notes: S_, notes_en: S_, doubts: { type: 'array', items: { type: 'string' } }
+    },
+    required: ['bars', 'doubts']
+  }
+};
+// fallback only: repair the usual slips in hand-written JSON (inch marks inside strings, trailing commas)
+function looseParse(t) {
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a < 0 || b < a) throw new Error('no recipe in the answer');
+  let s = t.slice(a, b + 1);
+  try { return JSON.parse(s); } catch (e) {}
+  s = s.replace(/(\d)"(?=[^,:}\]\n]*")/g, '$1 inch').replace(/,\s*([}\]])/g, '$1');
+  return JSON.parse(s);
+}
 
 const num = (v) => {
   if (v === null || v === undefined || v === '') return null;
@@ -89,7 +114,7 @@ module.exports = async (req, res) => {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: MODEL, max_tokens: 2000, messages: [{ role: 'user', content }] })
+      body: JSON.stringify({ model: MODEL, max_tokens: 4000, tools: [TOOL], tool_choice: { type: 'tool', name: 'save_recipe' }, messages: [{ role: 'user', content }] })
     });
     const out = await r.json();
     if (!r.ok) {
@@ -97,10 +122,14 @@ module.exports = async (req, res) => {
       const hint = /credit|balance|billing/i.test(msg) ? ' Add credit at console.anthropic.com → Billing.' : '';
       return res.status(502).json({ error: 'The AI could not read the card: ' + msg + hint });
     }
-    const text = (out.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
-    const a = text.indexOf('{'), b = text.lastIndexOf('}');
-    if (a < 0 || b < a) return res.status(502).json({ error: 'The AI did not return a readable recipe. Try a clearer photo.' });
-    const recipe = clean(JSON.parse(text.slice(a, b + 1)));
+    const used = (out.content || []).find((c) => c.type === 'tool_use' && c.name === 'save_recipe');
+    let raw = used && used.input;
+    if (!raw) {
+      const text = (out.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
+      try { raw = looseParse(text); } catch (e) { return res.status(502).json({ error: 'The AI did not return a readable recipe. Tap Read card again, or try a clearer photo.' }); }
+    }
+    if (out.stop_reason === 'max_tokens') return res.status(502).json({ error: 'The card has more than the AI could write in one go. Tap Read card again.' });
+    const recipe = clean(raw);
     return res.status(200).json({ recipe, model: MODEL });
   } catch (e) {
     return res.status(500).json({ error: 'Card reading failed: ' + (e && e.message ? e.message : String(e)) });
