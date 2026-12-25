@@ -28,7 +28,7 @@ Vocabulary on these cards:
 - Chadti / quality = metres per kg. Gauge written as E28, 28G etc. Beam / beams = number of section beams.
 - Notes may be in Gujarati, Hindi or English. Put the original in "notes" and an English translation in "notes_en".
 
-Give your answer by calling the save_recipe tool, with fields in this shape:
+Give your answer by calling the save_recipe tool (do not write the recipe as text), with fields in this shape:
 {"design_no": string|null, "quality": string|null, "cpc": number|null, "gsm": number|null, "onmc": number|null, "roll": number|null, "chadti": number|null, "machine": string|null, "gauge": number|null,
  "bars": [{"bar": string, "yarn": string|null, "denier": number|null, "tar": number|null, "tension": number|null, "threading": string|null, "disc": string|null, "beams": number|null}],
  "notes": string|null, "notes_en": string|null, "doubts": [string]}
@@ -114,7 +114,7 @@ module.exports = async (req, res) => {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: MODEL, max_tokens: 4000, tools: [TOOL], tool_choice: { type: 'tool', name: 'save_recipe' }, messages: [{ role: 'user', content }] })
+      body: JSON.stringify({ model: MODEL, max_tokens: 4000, tools: [TOOL], tool_choice: { type: 'auto' }, messages: [{ role: 'user', content }] })
     });
     const out = await r.json();
     if (!r.ok) {
